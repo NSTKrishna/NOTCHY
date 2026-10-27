@@ -1,0 +1,4 @@
+func monthlyInterest(principal: Double, offset: Double, annualRate: Double) -> Double {
+    let effective = max(principal - offset, 0)
+    return effective * annualRate / 12
+}
