@@ -8,6 +8,10 @@ import Foundation
 public struct NotchActivity: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
         case thinking, reading, planning, writing, terminal, responding, success, failed, stopped
+        /// The agent is waiting for the user to approve something.
+        case waiting
+        /// The account's usage limit stopped the turn.
+        case limited
     }
 
     public let kind: Kind
@@ -35,6 +39,13 @@ public struct NotchActivity: Equatable, Sendable {
             return NotchActivity(kind: .stopped, detail: "Stopped before it finished", meta: nil, label: "Stopped")
         case let .failed(message):
             return NotchActivity(kind: .failed, detail: firstLine(message) ?? "Something went wrong", meta: nil, label: "Failed")
+        case let .usageLimited(message):
+            return NotchActivity(kind: .limited, detail: firstLine(message) ?? "Usage limit reached", meta: nil, label: "Usage limit")
+        case .waitingForApproval:
+            let request = turn.pendingApprovals.first
+            let more = turn.pendingApprovals.count > 1 ? "+\(turn.pendingApprovals.count - 1) more" : nil
+            return NotchActivity(kind: .waiting, detail: request?.title ?? "Waiting for your approval", meta: more,
+                                 label: "Needs approval")
         case .thinking, .streaming:
             if let step = turn.currentStep {
                 return from(step: step, in: turn, started: stepStarted, now: now)
