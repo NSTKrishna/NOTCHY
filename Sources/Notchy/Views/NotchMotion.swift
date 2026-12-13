@@ -8,77 +8,68 @@ enum NotchMotion {
     /// Set from `NotchSettings.motionStyle`.
     static var style: NotchSettings.MotionStyle = .smooth
 
-    /// Opening: a glide out of the camera housing.
+    /// Opening: grows out of the camera housing with a small, lively settle.
     static var open: Animation {
         switch style {
-        case .smooth: .smooth(duration: 0.5)
-        case .snappy: .spring(response: 0.36, dampingFraction: 0.8)
+        case .smooth: .spring(response: 0.42, dampingFraction: 0.82)
+        case .snappy: .spring(response: 0.32, dampingFraction: 0.76)
         case .reduced: .easeOut(duration: 0.18)
         }
     }
 
-    /// Closing: a little quicker than opening.
+    /// Closing: tucks back into the housing without any bounce.
     static var close: Animation {
         switch style {
-        case .smooth: .smooth(duration: 0.36)
-        case .snappy: .spring(response: 0.28, dampingFraction: 0.9)
+        case .smooth: .spring(response: 0.45, dampingFraction: 1.0)
+        case .snappy: .spring(response: 0.32, dampingFraction: 1.0)
         case .reduced: .easeIn(duration: 0.14)
         }
     }
 
-    /// The swell under the pointer: soft, with just enough give to feel like a response to touch.
+    /// Hover, swipes and small reactions: an interactive spring that follows the pointer and
+    /// fingers closely and can be retargeted mid-flight without a jolt.
     static var hover: Animation {
         switch style {
-        case .smooth: .spring(response: 0.34, dampingFraction: 0.78)
-        case .snappy: .spring(response: 0.24, dampingFraction: 0.62)
+        case .smooth: .interactiveSpring(response: 0.38, dampingFraction: 0.8, blendDuration: 0)
+        case .snappy: .interactiveSpring(response: 0.28, dampingFraction: 0.72, blendDuration: 0)
         case .reduced: .easeOut(duration: 0.12)
         }
     }
 
     /// Content-driven changes (a reply growing, switching pages).
     static var resize: Animation {
-        style == .reduced ? .easeInOut(duration: 0.15) : .smooth(duration: style == .snappy ? 0.24 : 0.32)
+        switch style {
+        case .smooth: .spring(response: 0.36, dampingFraction: 0.9)
+        case .snappy: .spring(response: 0.26, dampingFraction: 0.9)
+        case .reduced: .easeInOut(duration: 0.15)
+        }
     }
 
     /// The closed preview appearing or going away.
     static var preview: Animation {
-        style == .reduced ? .easeInOut(duration: 0.15) : .smooth(duration: style == .snappy ? 0.3 : 0.42)
+        style == .reduced ? .easeInOut(duration: 0.15) : .spring(response: 0.42, dampingFraction: 0.86)
     }
 
     /// The activity indicator resizing to new text: a gentle overshoot, like the Dynamic Island.
     static var activity: Animation {
         switch style {
-        case .smooth: .spring(response: 0.5, dampingFraction: 0.74)
-        case .snappy: .spring(response: 0.36, dampingFraction: 0.62)
+        case .smooth: .spring(response: 0.48, dampingFraction: 0.76)
+        case .snappy: .spring(response: 0.36, dampingFraction: 0.68)
         case .reduced: .easeInOut(duration: 0.15)
         }
     }
 }
 
-/// Content arriving in the notch comes into focus as it grows; leaving, it blurs away first.
-private struct FocusIn: ViewModifier {
-    let blur: CGFloat
-    let opacity: Double
-    let scale: CGFloat
-
-    func body(content: Content) -> some View {
-        content
-            .blur(radius: blur)
-            .opacity(opacity)
-            .scaleEffect(scale, anchor: .top)
-    }
-}
-
 extension AnyTransition {
+    /// Content arriving in the open notch grows out of the camera housing as it fades in (a scale
+    /// from the top, so it reads as coming out of the notch); leaving, it simply fades, quickly,
+    /// so the shape can close cleanly. No blur: it costs frames while the shape animates.
     static var notchContent: AnyTransition {
         .asymmetric(
-            // A light blur: heavy blurs cost frames while the notch itself is animating.
-            insertion: .modifier(active: FocusIn(blur: 6, opacity: 0, scale: 0.97),
-                                 identity: FocusIn(blur: 0, opacity: 1, scale: 1))
-                .animation(.smooth(duration: 0.34).delay(0.08)),
-            removal: .modifier(active: FocusIn(blur: 4, opacity: 0, scale: 0.98),
-                               identity: FocusIn(blur: 0, opacity: 1, scale: 1))
-                .animation(.easeIn(duration: 0.12))
+            insertion: .scale(scale: 0.88, anchor: .top)
+                .combined(with: .opacity)
+                .animation(.smooth(duration: 0.35)),
+            removal: .opacity.animation(.easeOut(duration: 0.12))
         )
     }
 }

@@ -3,8 +3,13 @@ import Observation
 import SwiftUI
 import NotchyCore
 
-/// Owns the notch panel: places it on the notched screen, sizes it to what the notch shows,
-/// watches the pointer, and opens or closes the notch.
+/// Owns the notch panel: places it on the notched screen, watches the pointer and trackpad, and
+/// opens or closes the notch.
+///
+/// The panel is sized once, to the largest the notch can be, and never resized while it animates:
+/// resizing a window mid-animation is what makes a notch stutter. Instead, the panel only takes
+/// mouse events while the pointer is over the notch actually drawn; everywhere else, clicks go
+/// straight through to the apps underneath.
 @MainActor
 final class NotchWindowController {
     /// Hover intent: the pointer has to rest on the notch this long before it opens, so
@@ -13,8 +18,8 @@ final class NotchWindowController {
     private var openDelay: Duration { settings.hoverSensitivity.delay }
     /// Grace period after the pointer leaves, so brushing past the edge does not close it.
     private let closeDelay: Duration = .milliseconds(300)
-    /// How long a shrinking notch animates before the panel shrinks to match.
-    private let shrinkDelay: Duration = .milliseconds(450)
+    /// How far two fingers travel down (in points) to pull the notch open, or up to close it.
+    private let swipeDistance: CGFloat = 46
 
     private let model: NotchViewModel
     private let panel: NotchPanel
@@ -22,7 +27,10 @@ final class NotchWindowController {
     private var observers: [NSObjectProtocol] = []
     private var pendingTransition: Task<Void, Never>?
     private var pendingTarget: Bool?
-    private var pendingShrink: Task<Void, Never>?
+    private var swipeTravel: CGFloat = 0
+    /// After files are attached the notch stays open this long, so the result can be seen even
+    /// though the pointer is elsewhere (it was over the file picker).
+    private var holdOpenUntil = Date.distantPast
     private var menuIsOpen = false
     /// ⌥A History, ⌥B Folders: registered only while the notch is open.
     private var hotKeys: HotKeys?
@@ -35,7 +43,7 @@ final class NotchWindowController {
         self.settings = settings
         let geometry = Self.currentGeometry(settings.display)
         model = NotchViewModel(geometry: geometry, chat: chat, settings: settings)
-        panel = NotchPanel(frame: geometry.panelFrame(for: geometry.closedSize))
+        panel = NotchPanel(frame: geometry.panelFrame(for: model.maximumShapeSize))
 
         var dismiss: () -> Void = {}
         let hosting = NSHostingView(rootView: NotchRootView(
@@ -46,7 +54,7 @@ final class NotchWindowController {
         hosting.sizingOptions = [] // The controller sizes the panel; SwiftUI must not.
         panel.contentView = hosting
         dismiss = { [weak self] in self?.setOpen(false) }
-        model.onShapeChange = { [weak self] in self?.resizePanel() }
+        model.onShapeChange = { [weak self] in self?.updateHitTesting() }
 
         let model = self.model
         hotKeys = HotKeys([
@@ -60,15 +68,46 @@ final class NotchWindowController {
             if self.model.isOpen { self.model.chat.notchDidOpen() }
             if self.settings.hapticOnReply { Haptics.play(self.settings) }
         }
+        // An agent asking permission taps the trackpad (if haptics are on); the closed notch shows it.
+        chat.runtime.approvals.onNewRequest = { [weak self] _ in
+            guard let self else { return }
+            Haptics.play(self.settings)
+        }
+        chat.onAttached = { [weak self] in
+            guard let self else { return }
+            Haptics.play(self.settings)
+            self.holdOpenUntil = .now.addingTimeInterval(2.5)
+            if !self.model.isOpen { self.setOpen(true) }
+            // Re-check once the hold is over, in case the pointer has already left.
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(2.6))
+                self?.pointerMoved()
+            }
+        }
         // The closed preview widens and narrows with a spring of its own.
         chat.onPreviewChange = { change in withAnimation(NotchMotion.preview, change) }
     }
 
     func start() {
         panel.orderFrontRegardless()
-        followShapeSize()
         followDisplayChoice()
         if pinnedOpen { setOpen(true) }
+        // Development aid: `NOTCHY_DEMO_CYCLE=1` opens and closes the notch every 1.6 s, to record
+        // and inspect the animation without a pointer.
+        if ProcessInfo.processInfo.environment["NOTCHY_DEMO_CYCLE"] == "1" {
+            Task { @MainActor [weak self] in
+                while let self {
+                    try? await Task.sleep(for: .milliseconds(1600))
+                    self.setOpen(!self.model.isOpen)
+                }
+            }
+        }
+        // Development aid: `NOTCHY_DROPDOWN=model|folder` opens that header picker.
+        switch ProcessInfo.processInfo.environment["NOTCHY_DROPDOWN"] {
+        case "model": Task { @MainActor [weak self] in try? await Task.sleep(for: .seconds(3)); self?.model.toggleDropdown(.model) }
+        case "folder": Task { @MainActor [weak self] in try? await Task.sleep(for: .seconds(3)); self?.model.toggleDropdown(.folder) }
+        default: break
+        }
         // Development aid: `NOTCHY_PAGE=history|folders` opens on that page.
         switch ProcessInfo.processInfo.environment["NOTCHY_PAGE"] {
         case "history": model.page = .history(folder: nil)
@@ -90,6 +129,19 @@ final class NotchWindowController {
             return event
         }) {
             eventMonitors.append(local)
+        }
+
+        // Two-finger swipes over the notch: down pulls it open, up (over the header) closes it.
+        if let globalScroll = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel, handler: { [weak self] event in
+            MainActor.assumeIsolated { _ = self?.scrolled(event) }
+        }) {
+            eventMonitors.append(globalScroll)
+        }
+        if let localScroll = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel, handler: { [weak self] event in
+            MainActor.assumeIsolated { _ = self?.scrolled(event) }
+            return event
+        }) {
+            eventMonitors.append(localScroll)
         }
 
         // With "Expand on Hover" off, a click on the notch opens it.
@@ -138,7 +190,7 @@ final class NotchWindowController {
     }
 
     private func closeForSwitch() {
-        guard model.isOpen, !pinnedOpen else { return }
+        guard model.isOpen, !pinnedOpen, !model.chat.isShowingPicker else { return }
         setOpen(false)
     }
 
@@ -150,24 +202,29 @@ final class NotchWindowController {
         observers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
         observers.removeAll()
         pendingTransition?.cancel()
-        pendingShrink?.cancel()
     }
 
     // MARK: - Hover
 
     private func pointerMoved() {
+        updateHitTesting()
         var target = model.geometry.wantsOpen(pointer: NSEvent.mouseLocation, isOpen: model.isOpen,
                                               shapeSize: model.shapeSize)
         // The closed notch swells as soon as the pointer touches it, before it opens.
         let hovering = !model.isOpen && target
+        // Dragging something onto the notch always opens it, to be dropped in.
+        let dragging = NSEvent.pressedMouseButtons & 1 != 0
         // Opening on hover is optional; without it, the pointer only swells the notch and a click opens it.
-        if !model.isOpen, !settings.expandOnHover { target = false }
+        if !model.isOpen, !settings.expandOnHover, !dragging { target = false }
         if hovering != model.isHovering {
             withAnimation(NotchMotion.hover) { model.isHovering = hovering }
-            resizePanel()
+            // A tap as the pointer meets the notch: immediate, physical feedback.
+            if hovering { Haptics.play(settings) }
         }
         // While the user is typing in the notch, or a menu from it is open, it stays open.
-        if model.isOpen, panel.isKeyWindow || menuIsOpen || pinnedOpen { target = true }
+        // So does it while NOTCHY's file picker is up, and briefly after files are attached.
+        if model.isOpen, panel.isKeyWindow || menuIsOpen || pinnedOpen || model.chat.isShowingPicker
+            || Date.now < holdOpenUntil { target = true }
 
         guard target != model.isOpen else {
             cancelPendingTransition()
@@ -206,19 +263,22 @@ final class NotchWindowController {
         withAnimation(open ? NotchMotion.open : NotchMotion.close) {
             model.isOpen = open
             model.isHovering = false
+            model.pull = 0
         }
-        resizePanel() // Grow the window now, not a frame later.
-        // Open, the panel takes clicks; closed, clicks fall through to the menu bar.
-        panel.ignoresMouseEvents = !open
+        swipeTravel = 0
+        updateHitTesting()
         if open {
             if settings.pageShortcuts { hotKeys?.activate() }
         } else {
             hotKeys?.deactivate()
             model.page = .chat // Next time it opens on the chat.
+            model.dropdown = nil
+            model.chat.stashDraft() // Whatever was typed is kept, even across a restart.
         }
         if open {
             model.chat.notchDidOpen()
-            Haptics.play(settings)
+            // Hover already tapped the trackpad; a click or swipe open gets its own tap.
+            if !settings.expandOnHover { Haptics.play(settings) }
         } else if panel.isKeyWindow {
             // Hand the keyboard back to the app the user was in.
             panel.orderOut(nil)
@@ -226,39 +286,58 @@ final class NotchWindowController {
         }
     }
 
-    // MARK: - Size
+    // MARK: - Mouse
 
-    /// Keeps the panel the size of the notch it shows, so its empty corners never swallow clicks
-    /// meant for the windows underneath. Grows at once; shrinks after the notch has animated.
-    private func followShapeSize() {
-        withObservationTracking {
-            _ = model.shapeSize
-        } onChange: { [weak self] in
-            Task { @MainActor [weak self] in
-                self?.resizePanel()
-                self?.followShapeSize()
-            }
-        }
-        resizePanel()
+    /// Lets the panel take the mouse only over the open notch as drawn; everywhere else (and
+    /// whenever the notch is closed) clicks and scrolls pass straight to the apps underneath.
+    private func updateHitTesting() {
+        let pointer = NSEvent.mouseLocation
+        let shape = model.geometry.shapeRect(model.shapeSize).insetBy(dx: -6, dy: -6)
+        let interactive = model.isOpen && (shape.contains(pointer) || menuIsOpen)
+        if panel.ignoresMouseEvents == interactive { panel.ignoresMouseEvents = !interactive }
     }
 
-    private func resizePanel() {
-        let target = model.geometry.panelFrame(for: model.shapeSize)
-        let current = panel.frame
-        pendingShrink?.cancel()
-        if target.width >= current.width, target.height >= current.height {
-            if target != current { panel.setFrame(target, display: true) }
-            return
+    // MARK: - Trackpad
+
+    /// Two-finger swipes on the notch. Down on the closed notch stretches it like rubber and opens
+    /// it past a threshold; up on the open notch's header pulls it shut. Momentum is ignored.
+    @discardableResult
+    private func scrolled(_ event: NSEvent) -> Bool {
+        guard event.hasPreciseScrollingDeltas, event.momentumPhase == [] else { return false }
+        let pointer = NSEvent.mouseLocation
+        let geometry = model.geometry
+        // Fingers moving down, whatever the scroll-direction setting.
+        let down = event.isDirectionInvertedFromDevice ? event.scrollingDeltaY : -event.scrollingDeltaY
+
+        if event.phase == .ended || event.phase == .cancelled {
+            swipeTravel = 0
+            if model.pull != 0 { withAnimation(NotchMotion.hover) { model.pull = 0 } }
+            return false
         }
-        // Grow in whichever direction is needed now; give up the rest once the animation ends.
-        let union = target.union(current)
-        if union != current { panel.setFrame(union, display: true) }
-        pendingShrink = Task { [weak self] in
-            try? await Task.sleep(for: self?.shrinkDelay ?? .zero)
-            guard !Task.isCancelled, let self else { return }
-            let latest = self.model.geometry.panelFrame(for: self.model.shapeSize)
-            self.panel.setFrame(latest, display: true)
+        if event.phase == .began { swipeTravel = 0 }
+
+        if !model.isOpen {
+            guard geometry.wantsOpen(pointer: pointer, isOpen: false, shapeSize: model.shapeSize) else { return false }
+            swipeTravel = max(0, swipeTravel + down)
+            withAnimation(NotchMotion.hover) { model.pull = min(swipeTravel / swipeDistance, 1) }
+            if swipeTravel >= swipeDistance {
+                Haptics.play(settings)
+                setOpen(true)
+            }
+            return true
         }
+
+        // Closing only from the header strip, so scrolling the conversation never shuts the notch.
+        let header = CGRect(x: geometry.shapeRect(model.shapeSize).minX, y: geometry.screenFrame.maxY - model.headerHeight,
+                            width: model.shapeSize.width, height: model.headerHeight + 2)
+        guard header.contains(pointer), !pinnedOpen else { return false }
+        swipeTravel = min(0, swipeTravel + down)
+        withAnimation(NotchMotion.hover) { model.pull = max(swipeTravel / swipeDistance, -1) }
+        if -swipeTravel >= swipeDistance {
+            Haptics.play(settings)
+            setOpen(false)
+        }
+        return true
     }
 
     // MARK: - Screens
@@ -266,7 +345,7 @@ final class NotchWindowController {
     private func relayout() {
         setOpen(false)
         model.geometry = Self.currentGeometry(settings.display)
-        panel.setFrame(model.geometry.panelFrame(for: model.shapeSize), display: true)
+        panel.setFrame(model.geometry.panelFrame(for: model.maximumShapeSize), display: true)
     }
 
     /// The notch lives on the built-in notched display when there is one, otherwise on the

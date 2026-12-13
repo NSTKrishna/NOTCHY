@@ -19,6 +19,28 @@ final class NotchViewModel {
         case folders
     }
     var page: Page = .chat
+    /// A two-finger swipe in progress: up to 1 while pulling the closed notch open, down to -1
+    /// while pushing the open notch shut. The notch stretches with it.
+    var pull: CGFloat = 0
+    /// Files are being dragged over the open notch.
+    var isDropTargeted = false
+
+    /// A picker opened from the header, shown as a card inside the notch.
+    enum Dropdown: Equatable { case model, folder }
+    var dropdown: Dropdown?
+    /// Natural height of the open picker card, measured by the view.
+    var dropdownHeight: CGFloat = 0
+
+    func toggleDropdown(_ which: Dropdown) {
+        withAnimation(NotchMotion.resize) { dropdown = dropdown == which ? nil : which }
+        onShapeChange?()
+    }
+
+    func closeDropdown() {
+        guard dropdown != nil else { return }
+        withAnimation(NotchMotion.resize) { dropdown = nil }
+        onShapeChange?()
+    }
     /// The pointer is on the closed notch but it hasn't opened yet: the notch swells a little,
     /// so it answers the pointer at once.
     var isHovering = false
@@ -63,6 +85,21 @@ final class NotchViewModel {
         static let hoverSwell = CGSize(width: 44, height: 12)
     }
 
+    /// The largest the notch can be drawn. The window is this big, permanently; see
+    /// `NotchWindowController` for why it is never resized.
+    var maximumShapeSize: CGSize {
+        CGSize(width: max(openWidth, Layout.activityMaximumWidth) + Layout.hoverSwell.width + 40,
+               height: min(geometry.screenFrame.height * 0.85, 900))
+    }
+
+    /// The closed notch as drawn: a touch wider than the camera housing on a real notch, so the
+    /// housing's soft edge never shows beside it.
+    private var closedDrawSize: CGSize {
+        geometry.hasPhysicalNotch
+            ? CGSize(width: geometry.closedSize.width + 4, height: geometry.closedSize.height)
+            : geometry.closedSize
+    }
+
     var openWidth: CGFloat {
         max(Layout.minimumOpenWidth, geometry.closedSize.width + 420)
     }
@@ -81,7 +118,7 @@ final class NotchViewModel {
     /// it will be drawn. Rounded to steps so a ticking count doesn't make the notch twitch.
     var activityWidth: CGFloat {
         let camera = geometry.closedSize.width
-        guard let turn = chat.latestTurn else { return camera + Layout.activityMinimumWing * 2 }
+        guard let turn = chat.previewTurn else { return camera + Layout.activityMinimumWing * 2 }
         let activity = NotchActivity.from(turn)
         // The right wing holds the grid and label; the left mirrors it so the camera stays centred.
         let status = 12 + 7 + Self.width(activity.label, size: 12.5, weight: .semibold)
@@ -102,6 +139,7 @@ final class NotchViewModel {
     /// ⌥A / ⌥B and the header icons: open a page, or go back to the chat if it's already showing.
     func toggle(_ target: Page) {
         withAnimation(NotchMotion.resize) {
+            dropdown = nil
             page = (page == target) ? .chat : target
         }
         onShapeChange?()
@@ -118,12 +156,23 @@ final class NotchViewModel {
 
     /// The size the notch is drawn at right now.
     var shapeSize: CGSize {
+        if isOpen, dropdown != nil {
+            // The notch grows to fit an open picker card, never shrinking below what it showed.
+            var base = shapeSizeWithoutDropdown
+            base.height = max(base.height, (headerHeight + 6 + dropdownHeight + Layout.bottomPadding).rounded(.up))
+            return CGSize(width: base.width, height: min(base.height, maximumShapeSize.height))
+        }
+        return shapeSizeWithoutDropdown
+    }
+
+    private var shapeSizeWithoutDropdown: CGSize {
         if isOpen, page != .chat {
             // History and Folders share one fixed size, so moving between them (or coming back to
             // either) never shrinks the notch and grows it again.
-            return CGSize(width: openWidth,
+            let pushed = min(pull, 0) * 26
+            return CGSize(width: openWidth + pushed,
                           height: (headerHeight + Layout.pageTitleHeight + Layout.maximumPageHeight
-                                   + Layout.bottomPadding).rounded(.up))
+                                   + Layout.bottomPadding + pushed).rounded(.up))
         }
         if isOpen {
             let transcript = visibleTranscriptHeight
@@ -131,9 +180,10 @@ final class NotchViewModel {
                 + (transcript > 0 ? transcript + Layout.sectionSpacing : 4)
                 + composerHeight
                 + Layout.bottomPadding
-            return CGSize(width: openWidth, height: height.rounded(.up))
+            let pushed = min(pull, 0) * 26 // A swipe up squeezes it a little before it closes.
+            return CGSize(width: openWidth + pushed, height: min((height + pushed).rounded(.up), maximumShapeSize.height))
         }
-        var size = geometry.closedSize
+        var size = closedDrawSize
         if previewEnabled {
             size = CGSize(width: activityWidth,
                           height: geometry.closedSize.height + Layout.activityHeight)
@@ -144,6 +194,10 @@ final class NotchViewModel {
             size.width += Layout.hoverSwell.width * scale
             size.height += Layout.hoverSwell.height * scale
         }
+        // Pulling it open: it stretches down and out, like rubber, before it gives.
+        let stretch = max(pull, 0)
+        size.width += 36 * stretch
+        size.height += 20 * stretch
         return size
     }
 }

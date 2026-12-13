@@ -10,10 +10,12 @@ struct NotchRootView: View {
     let openSettings: () -> Void
     let dismiss: () -> Void
 
+    /// Corner radii per state: the closed ones match a real notch's gentle curves; open, the top
+    /// flares and bottom corners round out like a Dynamic Island.
     private var radii: (top: CGFloat, bottom: CGFloat) {
-        if model.isOpen { return (14, 26) }
-        if model.showsPreview { return (10, 22) }
-        return model.isHovering ? (8, 13) : (6, 10)
+        if model.isOpen { return (19, 24) }
+        if model.showsPreview { return (10, 20) }
+        return model.isHovering || model.pull > 0 ? (8, 16) : (6, 14)
     }
 
     var body: some View {
@@ -35,6 +37,13 @@ struct NotchRootView: View {
         }
         .frame(width: size.width + radii.top * 2, height: size.height, alignment: .top)
         .clipShape(shape)
+        // Seal the top edge: anti-aliasing can leave a hairline of wallpaper between the shape and
+        // the top of the screen.
+        .overlay(alignment: .top) {
+            Rectangle().fill(.black).frame(height: 1).padding(.horizontal, radii.top)
+        }
+        // Flatten into one layer before animating, so the clip, content and size move as one.
+        .compositingGroup()
         // The closed activity indicator springs to fit its text as the agent moves between tasks.
         .animation(NotchMotion.activity, value: model.isOpen ? 0 : (model.showsPreview ? model.activityWidth : 0))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
