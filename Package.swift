@@ -2,15 +2,16 @@
 import PackageDescription
 
 let package = Package(
-    name: "NotchyProbe",
+    name: "Notchy",
     platforms: [.macOS(.v26)],
     products: [
-        .library(name: "NotchyProbe", targets: ["NotchyProbe"]),
-        .executable(name: "notchy-probe", targets: ["notchy-probe"]),
+        .executable(name: "Notchy", targets: ["Notchy"]),
     ],
     targets: [
-        .target(name: "NotchyProbe"),
-        .executableTarget(name: "notchy-probe", dependencies: ["NotchyProbe"]),
-        .testTarget(name: "NotchyProbeTests", dependencies: ["NotchyProbe"]),
+        // Pure, AppKit-free logic (geometry, hover rules) so it can be unit-tested.
+        .target(name: "NotchyCore"),
+        // The menu-bar-less app: notch panel, hover tracking, SwiftUI views.
+        .executableTarget(name: "Notchy", dependencies: ["NotchyCore"]),
+        .testTarget(name: "NotchyCoreTests", dependencies: ["NotchyCore"]),
     ]
 )

@@ -1,51 +1,110 @@
-# NOTCHY — Sprint 0 feasibility probe
+# NOTCHY
 
-Proves, before any UI work, that NOTCHY can (1) identify the Chrome window the user is
-looking at, (2) read selected and visible text from it through macOS Accessibility, and
-(3) run Apple's on-device Foundation Model. Results: [docs/FEASIBILITY.md](docs/FEASIBILITY.md).
+The MacBook notch as a launcher. Hover over the notch and it opens. The goal is to start and
+switch between Claude Code and Codex sessions from there, without opening either app.
 
-Requires macOS 26+ on Apple silicon and Swift 6.2 (Command Line Tools are enough; Xcode is not needed).
+**Status:**
+- Hover the notch and it opens into a chat with the coding agent **you're using**: one with a
+  session running now (in a terminal or an editor), otherwise the one you used last. If several
+  are available, click the logo to switch. Type, press Return, and the answer streams in.
+- Supported now: Claude Code and Codex, through their own command-line tools. No API keys
+  are needed: each agent uses its own sign-in.
 
-## Layout
+## The notch
+
+| State | What it shows |
+| --- | --- |
+| Idle | The camera housing, nothing more |
+| Pointer touches it | The notch swells slightly at once, then springs open after a short hover. There's no shadow or backdrop: just the black shape morphing. |
+| Open | The agent's logo (the switcher), model ⌄ and project folder ⌄; New chat, History, Folders and ⋯. An "Ask anything…" bar with dictation, attach and send. Colours follow the agent: terracotta, cream and serif replies for Claude; indigo for Codex. |
+| History (⌥A) | Every saved session of the agent, from its own logs. Choose one to load it and continue. |
+| Folders (⌥B) | Every folder the agent has worked in. Choose one to work there; its count shows that folder's sessions. |
+| Answering | Your message, "Thinking…", each step the agent takes (reading files, running commands). The reply streams in as markdown, with code blocks you can copy. Afterwards the steps fold into "Thought process", with Copy and Regenerate. |
+| Closed while working | A live activity indicator. Beside the camera: the agent's logo on the left, and on the right a flickering pixel grid with a shimmering label ("Thinking", "Reading files", "Running commands", "Failed", "Done"). Underneath is what's happening now ("Read Package.swift · 4 files", "> swift build · 12s"). Colours come from the agent's palette, the notch springs wider to fit, and "Done" stays until you look. |
+
+Details:
+- Click the input to type. While you type, the notch stays open. Click elsewhere or press Esc to put it away. Switching to another app or desktop closes it too.
+- **Model ⌄** picks the model and effort, applied from the next message. Claude Code offers its family aliases (Fable, Opus, Sonnet, Haiku). Codex lists the models in its own `models_cache.json`, and its default comes from `config.toml`.
+- **Logos** are read from software already installed: the Claude app or the Claude Code editor extension, and the Codex app. NOTCHY bundles no brand artwork; anything else falls back to a plain tile.
+- **Project folder ⌄** sets the folder the agent runs in. Recent folders are one click away. A new folder starts a new conversation.
+- **+** (or dropping files on the notch) attaches files. Their paths are added to your message.
+- **⌥A / ⌥B** work while the notch is open, so they don't take over "å" and "∫" elsewhere. Pressing one again goes back to the chat.
+- Follow-ups continue the agent's own session (`--resume` / `codex exec resume`), including sessions reopened from History.
+- Agents run with their safe defaults. Claude Code's normal permission mode declines edits, because there's no one to approve them. Codex runs in its read-only sandbox. Approving actions from the notch comes later.
+
+## Coding agents
+
+NOTCHY looks for Claude Code, Codex, Gemini CLI, Cursor, Antigravity, OpenCode, GitHub Copilot
+CLI, Windsurf, Amp, Qwen Code, Factory Droid, Aider and Goose. Each one is an entry in
+[`AgentDefinition.catalog`](Sources/NotchyCore/Agents/AgentDefinition.swift).
+
+There are two levels of access:
+
+| | Every agent (detection) | Agents you turn on in Settings |
+| --- | --- | --- |
+| CLI on your PATH, app via Launch Services, data folder exists | ✓ (existence checks only) | ✓ |
+| Runs `<cli> --version` | | ✓ |
+| Checks running processes and open apps | | ✓, only while the notch is open, and when apps launch or quit |
+| Reads sessions or conversations, changes agent settings, installs hooks | | Not yet. Each will be its own opt-in. |
+
+NOTCHY makes no network requests. Your choices are saved in the `dev.notchy.Notchy` defaults.
+
+How it finds things:
+- **CLIs:** NOTCHY searches your login shell's PATH (read once by running `$SHELL -ilc`). It
+  adds the usual install folders (Homebrew, `~/.local/bin`, bun, volta, cargo, nvm and so on),
+  because apps opened from Finder get a minimal PATH.
+- **Apps:** found by bundle ID, so an app renamed on disk is still found. The Codex app, for
+  example, may be installed as `ChatGPT.app`.
+- **Sessions:** NOTCHY lists processes from the kernel, which needs no permission. A CLI started
+  through `node` or a wrapper counts once. A binary inside the agent's own app counts as the
+  app. A CLI bundled in an editor extension is labelled with that editor ("1 session in VS Code").
+
+Requires macOS 26+ and Swift 6.2. The Command Line Tools are enough; Xcode is not needed.
+
+## Run
+
+```sh
+scripts/bundle.sh --open     # build .build/Notchy.app, quit any running copy, launch it
+scripts/test.sh              # unit tests
+```
+
+NOTCHY has no Dock icon and no menu. Open the notch and click ⚙ for Settings, or ⏻ to quit.
+
+On a Mac without a notch, or with the lid closed, NOTCHY draws its own notch at the top centre
+of the main display.
+
+## How it works
 
 | Path | What |
 | --- | --- |
-| `Sources/NotchyProbe/ChromeWindowDetector.swift` | Frontmost-app snapshot, Chrome window/title/URL, enabling Chrome's web AX tree |
-| `Sources/NotchyProbe/AccessibilityProbe.swift` | Selected-text strategies and bounded visible-text traversal |
-| `Sources/NotchyProbe/SelectionMapper.swift` | Restores block structure and span IDs for selections Chrome flattens |
-| `Sources/NotchyProbe/LocalModelAvailability.swift` | Foundation Models availability, locale support, offline test generation |
-| `Sources/NotchyProbe/CaptureModels.swift` | `CaptureTargetSnapshot`, `SourceSpan`, site classification, text normalisation |
-| `Sources/notchy-probe/` | Diagnostic CLI, including a global-hotkey mode |
-| `Fixtures/` | Local chat-like page plus expected selections for deterministic tests |
-| `scripts/fixture-test.sh` | Drives Chrome through the fixture and checks every capture |
+| `Sources/NotchyCore/NotchGeometry.swift` | Finds the notch from the screen's safe area and auxiliary top areas, and works out the closed, open, hover and panel rectangles. No AppKit, so it is unit-tested. |
+| `Sources/Notchy/Notch/NotchPanel.swift` | Borderless, non-activating panel above the menu bar, shown on every Space including full-screen ones |
+| `Sources/Notchy/Notch/NotchWindowController.swift` | Places the panel and follows the pointer with global and local mouse monitors (no Accessibility permission needed). Opens after a 120 ms hover and closes 300 ms after the pointer leaves. Re-places the panel when displays change. |
+| `Sources/Notchy/Notch/NotchViewModel.swift` | Open/closed state shared with the views |
+| `Sources/Notchy/Views/` | Notch shape, the spring animation between sizes, and the open notch's content |
+| `Sources/NotchyCore/Agents/` | Agent catalog, detection, search-path building and process matching. Tested with a fake Mac. |
+| `Sources/Notchy/Agents/SystemProbes.swift` | Real-system pieces: file checks, Launch Services, login-shell PATH, process list, `--version` |
+| `Sources/Notchy/Agents/AgentStore.swift` | Detection results, the user's choices, live activity |
+| `Sources/Notchy/Settings/` | The Settings window, including the default agent |
+| `Sources/NotchyCore/Chat/` | Per-agent CLI arguments, stream parsers (Claude Code `stream-json`, Codex `exec --json`), the turn reducer, markdown blocks, session logs, and `NotchActivity` (a turn → the indicator's text). All tested. |
+| `Sources/Notchy/Chat/` | `AgentProcess` runs one turn of the CLI; `ChatController` holds conversations, draft, attachments and project folder |
+| `Sources/Notchy/Views/Chat/` | The open notch (header, transcript, composer) and the closed preview |
 
-## Setup
-
-1. **Accessibility:** System Settings › Privacy & Security › Accessibility → enable the app you run
-   the probe from (Terminal, iTerm or Visual Studio Code), then restart that app. macOS attributes
-   a command-line tool's permission to the app that launched it.
-2. **Apple Intelligence:** System Settings › Apple Intelligence & Siri → turn on, then wait for the
-   model download.
-
-## Usage
+### Development aids
 
 ```sh
-swift build
-.build/debug/notchy-probe check                 # permissions, Chrome, model status
-.build/debug/notchy-probe model --generate      # one real on-device generation (works offline)
-.build/debug/notchy-probe capture --delay 3     # switch to Chrome within 3 s
-.build/debug/notchy-probe listen --json-dir .build/real   # press ⌃⌥N over Chrome, repeatedly
-scripts/fixture-test.sh                         # 22 fixture captures; hands off keyboard/mouse while it runs
-scripts/test.sh                                 # unit tests
+NOTCHY_PIN_OPEN=1 .build/Notchy.app/Contents/MacOS/Notchy           # keep the notch open
+NOTCHY_SEND="Explain this repo" .build/Notchy.app/Contents/MacOS/Notchy   # send one prompt at launch
+NOTCHY_PIN_OPEN=1 NOTCHY_PAGE=history .build/Notchy.app/Contents/MacOS/Notchy  # open on History (or folders)
 ```
 
-`listen` is closest to the real product: the Carbon hotkey never activates the probe, so Chrome
-remains frontmost while it is snapshotted. Each activation prints a running tally of how many
-captures identified Chrome.
+The panel is always sized to the notch it shows, plus room for the shadow. It grows at once and
+shrinks after the animation, so empty corners never block clicks meant for the windows
+underneath. While closed, the panel ignores the mouse, so clicks go through to the menu bar.
 
-Captured text is printed to the terminal for checking but **redacted from JSON reports** unless
-`--include-text` is passed.
+### Building without Xcode
 
-Exit codes for `capture`: `0` got text · `1` Chrome found but no text · `2` frontmost app is not
-Chrome (nothing captured) · `3` Accessibility not granted · `4` selection differs from
-`--expect-selection-file`.
+Starting with the macOS 27 SDK, SwiftUI's `@State` (and `#Preview`) are macros, and their
+plugin ships only with Xcode. Use `@StateObject` with an `ObservableObject`, or keep state in an
+`@Observable` model owned outside the view. `scripts/test.sh` adds the Swift Testing macro
+plugin path that the Command Line Tools leave out.
