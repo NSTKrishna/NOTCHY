@@ -32,6 +32,21 @@ Details:
 - Follow-ups continue the agent's own session (`--resume` / `codex exec resume`), including sessions reopened from History.
 - Agents run with their safe defaults. Claude Code's normal permission mode declines edits, because there's no one to approve them. Codex runs in its read-only sandbox. Approving actions from the notch comes later.
 
+## Settings
+
+Open from ⋯ › Settings in the notch. It's a dark sidebar window with search, grouped by category:
+
+| Section | Page | What you can change |
+| --- | --- | --- |
+| | General | Launch at login. Haptics on or off, strength (Light, Medium, Strong, with a Try button), a tap when a reply finishes. Expand on hover (off: click to open), hover sensitivity (Instant, Balanced, Deliberate). Which display shows the notch. |
+| Notch | Appearance | Match each agent's theme, or turn that off and pick one of nine presets (Graphite, Terracotta, Indigo, Midnight, Aurora, Forest, Ember, Rose, Lavender) or any accent colour. A whole theme is derived from the accent. Reply font (Theme, Sans, Serif, Rounded). Live notch previews. |
+| | Motion | Animation style (Smooth, Snappy, Reduced), swell on hover, the closed activity indicator. |
+| | Shortcuts | Turn ⌥A / ⌥B on or off; a list of every key the notch uses. |
+| Agents | Coding Agents | Which agent the notch uses, and every detected agent with a switch to hide it. |
+| NOTCHY | About | Version, source link, reset all settings, quit. |
+
+Preferences are saved in the `dev.notchy.Notchy` defaults the moment they change, and the notch picks them up live. Haptics need a Force Touch trackpad; macOS doesn't expose intensity, so Strong is a double tap.
+
 ## Coding agents
 
 NOTCHY looks for Claude Code, Codex, Gemini CLI, Cursor, Antigravity, OpenCode, GitHub Copilot
@@ -66,6 +81,7 @@ Requires macOS 26+ and Swift 6.2. The Command Line Tools are enough; Xcode is no
 ```sh
 scripts/bundle.sh --open     # build .build/Notchy.app, quit any running copy, launch it
 scripts/test.sh              # unit tests
+scripts/make-dmg.sh          # release build packed as ~/Desktop/NOTCHY-<version>.dmg
 ```
 
 NOTCHY has no Dock icon and no menu. Open the notch and click ⚙ for Settings, or ⏻ to quit.
@@ -85,7 +101,7 @@ of the main display.
 | `Sources/NotchyCore/Agents/` | Agent catalog, detection, search-path building and process matching. Tested with a fake Mac. |
 | `Sources/Notchy/Agents/SystemProbes.swift` | Real-system pieces: file checks, Launch Services, login-shell PATH, process list, `--version` |
 | `Sources/Notchy/Agents/AgentStore.swift` | Detection results, the user's choices, live activity |
-| `Sources/Notchy/Settings/` | The Settings window, including the default agent |
+| `Sources/Notchy/Settings/` | `NotchSettings` (preferences, haptics, launch at login) and the Settings window: sidebar shell, pages, card components |
 | `Sources/NotchyCore/Chat/` | Per-agent CLI arguments, stream parsers (Claude Code `stream-json`, Codex `exec --json`), the turn reducer, markdown blocks, session logs, and `NotchActivity` (a turn → the indicator's text). All tested. |
 | `Sources/Notchy/Chat/` | `AgentProcess` runs one turn of the CLI; `ChatController` holds conversations, draft, attachments and project folder |
 | `Sources/Notchy/Views/Chat/` | The open notch (header, transcript, composer) and the closed preview |
@@ -96,6 +112,7 @@ of the main display.
 NOTCHY_PIN_OPEN=1 .build/Notchy.app/Contents/MacOS/Notchy           # keep the notch open
 NOTCHY_SEND="Explain this repo" .build/Notchy.app/Contents/MacOS/Notchy   # send one prompt at launch
 NOTCHY_PIN_OPEN=1 NOTCHY_PAGE=history .build/Notchy.app/Contents/MacOS/Notchy  # open on History (or folders)
+NOTCHY_SETTINGS=appearance .build/Notchy.app/Contents/MacOS/Notchy               # open Settings on a page
 ```
 
 The panel is always sized to the notch it shows, plus room for the shadow. It grows at once and

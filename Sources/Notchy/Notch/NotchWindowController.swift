@@ -9,7 +9,8 @@ import NotchyCore
 final class NotchWindowController {
     /// Hover intent: the pointer has to rest on the notch this long before it opens, so
     /// sweeping across the top of the screen does not trigger it.
-    private let openDelay: Duration = .milliseconds(120)
+    /// How long the pointer rests before the notch opens: the user's hover sensitivity.
+    private var openDelay: Duration { settings.hoverSensitivity.delay }
     /// Grace period after the pointer leaves, so brushing past the edge does not close it.
     private let closeDelay: Duration = .milliseconds(300)
     /// How long a shrinking notch animates before the panel shrinks to match.
@@ -28,9 +29,12 @@ final class NotchWindowController {
     /// Development aid: `NOTCHY_PIN_OPEN=1` keeps the notch open, to inspect it without hovering.
     private let pinnedOpen = ProcessInfo.processInfo.environment["NOTCHY_PIN_OPEN"] == "1"
 
-    init(chat: ChatController, openSettings: @escaping () -> Void) {
-        let geometry = Self.currentGeometry()
-        model = NotchViewModel(geometry: geometry, chat: chat)
+    private let settings: NotchSettings
+
+    init(chat: ChatController, settings: NotchSettings, openSettings: @escaping () -> Void) {
+        self.settings = settings
+        let geometry = Self.currentGeometry(settings.display)
+        model = NotchViewModel(geometry: geometry, chat: chat, settings: settings)
         panel = NotchPanel(frame: geometry.panelFrame(for: geometry.closedSize))
 
         var dismiss: () -> Void = {}
@@ -51,8 +55,10 @@ final class NotchWindowController {
         ])
 
         chat.onReplyEnded = { [weak self] in
+            guard let self else { return }
             // Seen as it arrived if the notch was open.
-            if self?.model.isOpen == true { self?.model.chat.notchDidOpen() }
+            if self.model.isOpen { self.model.chat.notchDidOpen() }
+            if self.settings.hapticOnReply { Haptics.play(self.settings) }
         }
         // The closed preview widens and narrows with a spring of its own.
         chat.onPreviewChange = { change in withAnimation(NotchMotion.preview, change) }
@@ -61,6 +67,7 @@ final class NotchWindowController {
     func start() {
         panel.orderFrontRegardless()
         followShapeSize()
+        followDisplayChoice()
         if pinnedOpen { setOpen(true) }
         // Development aid: `NOTCHY_PAGE=history|folders` opens on that page.
         switch ProcessInfo.processInfo.environment["NOTCHY_PAGE"] {
@@ -83,6 +90,13 @@ final class NotchWindowController {
             return event
         }) {
             eventMonitors.append(local)
+        }
+
+        // With "Expand on Hover" off, a click on the notch opens it.
+        if let clicks = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown, handler: { [weak self] _ in
+            MainActor.assumeIsolated { self?.notchClicked() }
+        }) {
+            eventMonitors.append(clicks)
         }
 
         let center = NotificationCenter.default
@@ -146,6 +160,8 @@ final class NotchWindowController {
                                               shapeSize: model.shapeSize)
         // The closed notch swells as soon as the pointer touches it, before it opens.
         let hovering = !model.isOpen && target
+        // Opening on hover is optional; without it, the pointer only swells the notch and a click opens it.
+        if !model.isOpen, !settings.expandOnHover { target = false }
         if hovering != model.isHovering {
             withAnimation(NotchMotion.hover) { model.isHovering = hovering }
             resizePanel()
@@ -171,6 +187,13 @@ final class NotchWindowController {
         }
     }
 
+    private func notchClicked() {
+        guard !model.isOpen, !settings.expandOnHover,
+              model.geometry.wantsOpen(pointer: NSEvent.mouseLocation, isOpen: false, shapeSize: model.shapeSize)
+        else { return }
+        setOpen(true)
+    }
+
     private func cancelPendingTransition() {
         pendingTransition?.cancel()
         pendingTransition = nil
@@ -188,14 +211,14 @@ final class NotchWindowController {
         // Open, the panel takes clicks; closed, clicks fall through to the menu bar.
         panel.ignoresMouseEvents = !open
         if open {
-            hotKeys?.activate()
+            if settings.pageShortcuts { hotKeys?.activate() }
         } else {
             hotKeys?.deactivate()
             model.page = .chat // Next time it opens on the chat.
         }
         if open {
             model.chat.notchDidOpen()
-            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+            Haptics.play(settings)
         } else if panel.isKeyWindow {
             // Hand the keyboard back to the app the user was in.
             panel.orderOut(nil)
@@ -242,15 +265,30 @@ final class NotchWindowController {
 
     private func relayout() {
         setOpen(false)
-        model.geometry = Self.currentGeometry()
+        model.geometry = Self.currentGeometry(settings.display)
         panel.setFrame(model.geometry.panelFrame(for: model.shapeSize), display: true)
     }
 
     /// The notch lives on the built-in notched display when there is one, otherwise on the
     /// primary display (the one with the menu bar), where NOTCHY draws a notch of its own.
-    private static func currentGeometry() -> NotchGeometry {
+    /// Moves the notch when the user picks another display in Settings.
+    private func followDisplayChoice() {
+        withObservationTracking {
+            _ = settings.display
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.relayout()
+                self?.followDisplayChoice()
+            }
+        }
+    }
+
+    private static func currentGeometry(_ choice: NotchSettings.DisplayChoice) -> NotchGeometry {
         let screens = NSScreen.screens
-        guard let screen = screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? screens.first else {
+        let notched = screens.first(where: { $0.safeAreaInsets.top > 0 })
+        // "Main display" is the one with the menu bar; the built-in notched display is the default.
+        let preferred = choice == .main ? screens.first : (notched ?? screens.first)
+        guard let screen = preferred else {
             // No screen at all (headless); any frame will do until screens change.
             return NotchGeometry(screenFrame: CGRect(x: 0, y: 0, width: 1440, height: 900),
                                  safeAreaTop: 0, auxiliaryTopLeftWidth: nil,

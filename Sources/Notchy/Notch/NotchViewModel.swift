@@ -27,11 +27,17 @@ final class NotchViewModel {
     /// Height of the area under the conversation (attachments and the input), measured by the view.
     var composerHeight: CGFloat = Layout.inputHeight
     let chat: ChatController
+    let settings: NotchSettings
 
-    init(geometry: NotchGeometry, chat: ChatController) {
+    init(geometry: NotchGeometry, chat: ChatController, settings: NotchSettings) {
         self.geometry = geometry
         self.chat = chat
+        self.settings = settings
     }
+
+    /// The closed notch widens into the activity indicator while the agent works, if the user
+    /// wants it to.
+    private var previewEnabled: Bool { chat.showsPreview && settings.showActivityWhileClosed }
 
     enum Layout {
         static let minimumOpenWidth: CGFloat = 620
@@ -69,7 +75,7 @@ final class NotchViewModel {
         return min(transcriptHeight, Layout.maximumTranscriptHeight)
     }
 
-    var showsPreview: Bool { !isOpen && chat.showsPreview }
+    var showsPreview: Bool { !isOpen && previewEnabled }
 
     /// Width of the closed notch's activity indicator: wide enough for its text, measured the way
     /// it will be drawn. Rounded to steps so a ticking count doesn't make the notch twitch.
@@ -128,13 +134,13 @@ final class NotchViewModel {
             return CGSize(width: openWidth, height: height.rounded(.up))
         }
         var size = geometry.closedSize
-        if chat.showsPreview {
+        if previewEnabled {
             size = CGSize(width: activityWidth,
                           height: geometry.closedSize.height + Layout.activityHeight)
         }
-        if isHovering {
+        if isHovering, settings.hoverSwell {
             // A wider notch grows a little less, so the swell reads the same at any size.
-            let scale: CGFloat = chat.showsPreview ? 0.6 : 1
+            let scale: CGFloat = previewEnabled ? 0.6 : 1
             size.width += Layout.hoverSwell.width * scale
             size.height += Layout.hoverSwell.height * scale
         }

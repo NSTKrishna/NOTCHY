@@ -40,8 +40,8 @@ struct NotchRootView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.colorScheme, .dark)
         // Colours and type follow the agent the notch is talking to.
-        .environment(\.notchTheme, NotchTheme.forAgent(model.chat.agent?.id))
-        .tint(NotchTheme.forAgent(model.chat.agent?.id).accent)
+        .environment(\.notchTheme, NotchTheme.resolve(agentID: model.chat.agent?.id, settings: model.settings))
+        .tint(NotchTheme.resolve(agentID: model.chat.agent?.id, settings: model.settings).accent)
         .animation(.easeInOut(duration: 0.3), value: model.chat.agent?.id)
     }
 }
