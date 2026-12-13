@@ -374,6 +374,13 @@ private struct AgentSettingsRow: View {
                 if let data = agent.dataDirectory {
                     detail("folder", ["Settings folder", ExecutableSearchPath.abbreviatingHome(data, home: home)])
                 }
+                if let capabilities = store.capabilities(of: agent), agent.commandLine != nil {
+                    Label(capabilities.approvals ? "Approvals in the notch · resume · model choice"
+                                                 : "Read-only in the notch: this version can't take approvals",
+                          systemImage: capabilities.approvals ? "checkmark.shield" : "lock")
+                        .font(.system(size: 11))
+                        .foregroundStyle(SettingsStyle.secondary)
+                }
                 if AgentChatBackend(agentID: agent.id) == nil || agent.commandLine == nil {
                     Text(agent.commandLine == nil && AgentChatBackend(agentID: agent.id) != nil
                          ? "Notch chat needs its command-line tool"

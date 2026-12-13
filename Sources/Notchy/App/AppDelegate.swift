@@ -4,11 +4,22 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let agents = AgentStore()
     private let preferences = NotchSettings()
-    private lazy var chat = ChatController(store: agents)
+    private let approvals = ApprovalCenter()
+    private lazy var runtime = SessionManager(approvals: approvals)
+    private lazy var chat = ChatController(store: agents, runtime: runtime)
     private lazy var settings = SettingsWindowController(store: agents, preferences: preferences)
     private var notch: NotchWindowController?
+    /// Turns SIGTERM (`kill`, logout, system shutdown) into a normal quit, so agents are stopped and
+    /// pending approvals are denied instead of being left running.
+    private var terminationSignal: DispatchSourceSignal?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        signal(SIGTERM, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        source.setEventHandler { NSApp.terminate(nil) }
+        source.resume()
+        terminationSignal = source
+
         let controller = NotchWindowController(chat: chat, settings: preferences) { [weak self] in
             self?.settings.show()
         }
@@ -23,6 +34,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task {
             await agents.rescan()
             // Development aid: `NOTCHY_SEND="…"` sends one prompt once agents are found.
+            // Development aid: `NOTCHY_ATTACH="/a.png:/b.txt"` attaches files as a drop would.
+            if let files = ProcessInfo.processInfo.environment["NOTCHY_ATTACH"], !files.isEmpty {
+                chat.attach(files.split(separator: ":").map { URL(fileURLWithPath: String($0)) })
+            }
             if let prompt = ProcessInfo.processInfo.environment["NOTCHY_SEND"], !prompt.isEmpty {
                 chat.draft = prompt
                 chat.send()
@@ -32,6 +47,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         notch?.stop()
-        chat.stopAll() // Don't leave agent processes running after NOTCHY quits.
+        chat.stashDraft()  // Keep whatever was typed for next time.
+        approvals.stop()  // Answer anything still waiting (deny), then close the broker.
+        chat.stopAll()    // Don't leave agent processes running after NOTCHY quits.
     }
 }

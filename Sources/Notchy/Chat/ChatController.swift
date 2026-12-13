@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Observation
 import NotchyCore
 
@@ -25,6 +26,19 @@ final class ChatController {
     private(set) var currentID: UUID?
     var draft = ""
     private(set) var attachments: [URL] = []
+    /// Unsent drafts of other conversations (and of the new chat), kept on this Mac.
+    private var drafts: DraftStore
+    /// A short confirmation to show after attaching ("2 files attached"), cleared after a moment.
+    private(set) var notice: Notice?
+    /// NOTCHY's own file or folder picker is open; the notch stays open behind it.
+    private(set) var isShowingPicker = false
+
+    struct Notice: Equatable {
+        enum Kind: Equatable { case success, warning }
+        let kind: Kind
+        let text: String
+        let id = UUID()
+    }
     private(set) var projectFolder: URL
     private(set) var recentFolders: [URL]
     /// A reply finished (or failed) while the notch was closed and hasn't been seen yet.
@@ -34,10 +48,12 @@ final class ChatController {
     let library = SessionLibrary()
     /// The agent the user switched to; `nil` follows whichever agent is most active.
     private(set) var pickedAgentID: String?
-    private var running: [UUID: AgentProcess] = [:]
+    /// Runs the agents: one live session per conversation, any number at once.
+    let runtime: SessionManager
     private let defaults: UserDefaults
     private static let folderKey = "projectFolder"
     private static let recentFoldersKey = "recentProjectFolders"
+    private static let draftsKey = "drafts"
     private static let modelKey = "modelChoice"
     private static let effortKey = "effortChoice"
 
@@ -46,17 +62,21 @@ final class ChatController {
     private(set) var effortChoice: [String: String]
     private var modelMenus: [String: AgentModelMenu] = [:]
 
-    init(store: AgentStore, defaults: UserDefaults = .standard) {
+    init(store: AgentStore, runtime: SessionManager, defaults: UserDefaults = .standard) {
         self.store = store
+        self.runtime = runtime
         self.defaults = defaults
         let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
         let saved = defaults.string(forKey: Self.folderKey).map { URL(fileURLWithPath: $0, isDirectory: true) }
         projectFolder = saved.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil } ?? home
+        drafts = defaults.data(forKey: Self.draftsKey).flatMap { try? JSONDecoder().decode(DraftStore.self, from: $0) } ?? DraftStore()
         modelChoice = defaults.dictionary(forKey: Self.modelKey) as? [String: String] ?? [:]
         effortChoice = defaults.dictionary(forKey: Self.effortKey) as? [String: String] ?? [:]
         recentFolders = (defaults.stringArray(forKey: Self.recentFoldersKey) ?? [])
             .map { URL(fileURLWithPath: $0, isDirectory: true) }
             .filter { FileManager.default.fileExists(atPath: $0.path) }
+        // A prompt started in a new chat before NOTCHY last quit is waiting where it was left.
+        restoreDraft()
     }
 
     // MARK: - State for the views
@@ -87,6 +107,8 @@ final class ChatController {
     func openSession(_ session: AgentSessionSummary) {
         guard !isRunning, let agent = store.chatCapable.first(where: { $0.id == session.agentID }) else { return }
         pickedAgentID = agent.id
+        stashDraft()
+        defer { restoreDraft() }
         if let existing = conversations.first(where: { $0.agentSessionID == session.id }) {
             currentID = existing.id
             return
@@ -120,7 +142,24 @@ final class ChatController {
     }
 
     /// Whether the closed notch should widen to show what the agent is doing.
-    var showsPreview: Bool { isRunning || hasUnseenReply }
+    var showsPreview: Bool { (previewTurn?.phase.isActive ?? false) || hasUnseenReply }
+
+    /// The turn the closed notch shows: one waiting for approval in any conversation first, then
+    /// the current conversation's if it's working, then any other conversation that is.
+    var previewTurn: AgentTurn? {
+        if let request = runtime.approvals.pending.first, let id = UUID(uuidString: request.sessionKey),
+           let turn = conversations.first(where: { $0.id == id })?.turns.last {
+            return turn
+        }
+        if let turn = latestTurn, turn.phase.isActive { return turn }
+        if let running = conversations.first(where: { runtime.isRunning($0.id) }), let turn = running.turns.last {
+            return turn
+        }
+        return latestTurn
+    }
+
+    /// How many conversations have a turn running.
+    var runningCount: Int { runtime.running.count }
 
     // MARK: - Model
 
@@ -176,6 +215,9 @@ final class ChatController {
               let backend = AgentChatBackend(agentID: agent.id) else { return }
         let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let files = attachments.map(\.path)
+        // Sent: the draft it came from is done with.
+        drafts.save(Draft(text: "", attachments: []), for: draftKey(currentID))
+        persistDrafts()
 
         // A conversation belongs to one agent; switching the default starts a new one.
         if current == nil || current?.agentID != agent.id {
@@ -206,25 +248,89 @@ final class ChatController {
 
     func stop() {
         guard let id = currentID, let index = index(of: id) else { return }
-        running[id]?.terminate()
-        if var turn = conversations[index].turns.popLast() {
-            turn.stop()
-            conversations[index].turns.append(turn)
+        runtime.cancel(id)
+        // Show it stopped at once; the session's own `.cancelled` then finds the turn already ended.
+        if let turnIndex = conversations[index].turns.indices.last, conversations[index].turns[turnIndex].phase.isActive {
+            conversations[index].turns[turnIndex].stop()
+            replyEnded()
         }
     }
 
     func stopAll() {
-        running.values.forEach { $0.terminate() }
+        runtime.closeAll()
     }
 
+    // MARK: - Approvals
+
+    /// Approvals waiting across every conversation.
+    var pendingApprovals: [ApprovalRequest] { runtime.approvals.pending }
+
+    /// The current conversation's approvals, oldest first.
+    var currentApprovals: [ApprovalRequest] {
+        guard let id = currentID else { return [] }
+        return runtime.approvals.pending(for: id.uuidString)
+    }
+
+    func decide(_ request: ApprovalRequest, _ decision: ApprovalDecision) {
+        runtime.approvals.decide(request, decision)
+    }
+
+    /// Shows the conversation an approval belongs to.
+    func showConversation(for request: ApprovalRequest) {
+        guard let id = UUID(uuidString: request.sessionKey), index(of: id) != nil, id != currentID else { return }
+        stashDraft()
+        currentID = id
+        restoreDraft()
+    }
+
+    /// Conversations with a turn running right now, newest first.
+    var runningConversations: [Conversation] {
+        conversations.filter { runtime.isRunning($0.id) }
+    }
+
+    /// Starts a new chat. Whatever was typed in the conversation being left stays with it.
     func newConversation() {
+        guard currentID != nil else { return }
+        stashDraft()
         currentID = nil
-        draft = ""
-        attachments = []
+        restoreDraft()
     }
 
     func open(_ conversation: Conversation) {
+        guard conversation.id != currentID else { return }
+        stashDraft()
         currentID = conversation.id
+        restoreDraft()
+    }
+
+    // MARK: - Drafts
+
+    /// Whether a saved session has an unsent draft waiting (for the History page).
+    func hasDraft(sessionID: String) -> Bool { drafts.hasDraft(for: sessionID) }
+
+    /// Saves what's in the input for the conversation on screen. Also called as the notch closes
+    /// and as NOTCHY quits, so nothing typed is lost.
+    func stashDraft() {
+        drafts.save(Draft(text: draft, attachments: attachments.map(\.path)), for: draftKey(currentID))
+        persistDrafts()
+    }
+
+    private func restoreDraft() {
+        let saved = drafts.draft(for: draftKey(currentID))
+        draft = saved?.text ?? ""
+        attachments = (saved?.attachments ?? [])
+            .map { URL(fileURLWithPath: $0) }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    /// The agent's session id once known (stable across launches), else NOTCHY's own id.
+    private func draftKey(_ id: UUID?) -> String {
+        guard let id else { return DraftStore.newChatKey }
+        return conversations.first { $0.id == id }?.agentSessionID ?? id.uuidString
+    }
+
+    private func persistDrafts() {
+        if let data = try? JSONEncoder().encode(drafts) { defaults.set(data, forKey: Self.draftsKey) }
     }
 
     func notchDidOpen() {
@@ -233,9 +339,44 @@ final class ChatController {
         store.refreshForNotch()
     }
 
+    /// Attaches files and says so: "2 files attached", or why something wasn't.
     func attach(_ urls: [URL]) {
-        for url in urls where url.isFileURL && !attachments.contains(url) {
-            attachments.append(url)
+        var added: [URL] = [], duplicates = 0, missing = 0
+        for url in urls {
+            guard url.isFileURL, FileManager.default.fileExists(atPath: url.path) else { missing += 1; continue }
+            if attachments.contains(url) || added.contains(url) { duplicates += 1; continue }
+            added.append(url)
+        }
+        let notice: Notice?
+        if !added.isEmpty {
+            let names = added.count == 1 ? "“\(added[0].lastPathComponent)”" : "\(added.count) files"
+            notice = Notice(kind: .success, text: "\(names) attached")
+        } else if duplicates > 0 {
+            notice = Notice(kind: .warning, text: duplicates == 1 ? "Already attached" : "Those files are already attached")
+        } else if missing > 0 {
+            notice = Notice(kind: .warning, text: "Couldn't attach that: it isn't a file on this Mac")
+        } else {
+            notice = nil
+        }
+        // One animated change for the chips and the confirmation: separate back-to-back animated
+        // changes make SwiftUI redraw in between and drop the second one.
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.8)) {
+            attachments += added
+            if let notice { self.notice = notice }
+        }
+        if let notice { scheduleNoticeExpiry(notice) }
+        if !added.isEmpty { onAttached?() }
+    }
+
+    /// Set by the window controller: a tap on the trackpad when files are attached.
+    var onAttached: (() -> Void)?
+
+    private func scheduleNoticeExpiry(_ notice: Notice) {
+        let id = notice.id
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(2.4))
+            guard self?.notice?.id == id else { return }
+            withAnimation(.easeOut(duration: 0.25)) { self?.notice = nil }
         }
     }
 
@@ -249,7 +390,10 @@ final class ChatController {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
         panel.message = "Attach files for \(agent?.definition.name ?? "the agent") to look at"
+        panel.prompt = "Attach"
         panel.directoryURL = projectFolder
+        isShowingPicker = true
+        defer { isShowingPicker = false }
         NSApp.activate()
         if panel.runModal() == .OK { attach(panel.urls) }
     }
@@ -262,6 +406,8 @@ final class ChatController {
         panel.prompt = "Use Folder"
         panel.message = "Choose the project \(agent?.definition.name ?? "the agent") should work in"
         panel.directoryURL = projectFolder
+        isShowingPicker = true
+        defer { isShowingPicker = false }
         NSApp.activate()
         if panel.runModal() == .OK, let url = panel.url { setProjectFolder(url) }
     }
@@ -285,28 +431,28 @@ final class ChatController {
         changingPreview { conversations[index].turns.append(turn) }
         conversations[index].updated = .now
         let conversation = conversations[index]
+        Task {
+            let capabilities = await store.resolvedCapabilities(of: agent) ?? .baseline(for: backend)
+            // The user may have stopped the turn while capabilities were being read.
+            guard let index = self.index(of: conversationID),
+                  conversations[index].turns.last?.id == turn.id,
+                  conversations[index].turns.last?.phase.isActive == true else { return }
+            start(turn, in: conversationID, conversation: conversation, agent: agent, command: command,
+                  capabilities: capabilities)
+        }
+    }
 
-        let process = AgentProcess(
-            executable: command.path,
-            arguments: backend.arguments(sessionID: conversation.agentSessionID,
-                                         workingDirectory: conversation.workingDirectory.path,
-                                         model: modelChoice[agent.id],
-                                         effort: effortChoice[agent.id]),
-            workingDirectory: conversation.workingDirectory.path,
-            searchPath: store.searchPath,
-            backend: backend
-        )
-        running[conversationID] = process
+    private func start(_ turn: AgentTurn, in conversationID: UUID, conversation: Conversation, agent: DetectedAgent,
+                       command: CommandInstall, capabilities: ProviderCapabilities) {
         do {
-            try process.start(
-                prompt: Self.compose(turn.prompt, attachments: turn.attachments),
-                onEvent: { [weak self] event in self?.apply(event, to: conversationID, turnID: turn.id) },
-                onExit: { [weak self] status, errors in
-                    self?.processExited(conversationID: conversationID, turnID: turn.id, status: status, errors: errors)
-                }
-            )
+            try runtime.send(
+                Self.compose(turn.prompt, attachments: turn.attachments),
+                conversation: conversationID, agent: agent, capabilities: capabilities, command: command,
+                workingDirectory: conversation.workingDirectory.path, resumeID: conversation.agentSessionID,
+                searchPath: store.searchPath,
+                options: TurnOptions(model: modelChoice[agent.id], effort: effortChoice[agent.id]),
+                onEvent: { [weak self] event in self?.apply(event, to: conversationID, turnID: turn.id) })
         } catch {
-            running[conversationID] = nil
             apply(.failed(message: "Couldn't start \(conversation.agentName): \(error.localizedDescription)"),
                   to: conversationID, turnID: turn.id)
         }
@@ -315,8 +461,14 @@ final class ChatController {
     private func apply(_ event: AgentChatEvent, to conversationID: UUID, turnID: String) {
         guard let index = index(of: conversationID),
               let turnIndex = conversations[index].turns.lastIndex(where: { $0.id == turnID })
+                ?? conversations[index].turns.indices.last
         else { return }
         if case let .sessionStarted(id, _) = event {
+            if conversations[index].agentSessionID == nil {
+                // Any draft saved under NOTCHY's id moves to the agent's, which is stable.
+                drafts.rename(conversationID.uuidString, to: id)
+                persistDrafts()
+            }
             conversations[index].agentSessionID = id
         }
         let wasActive = conversations[index].turns[turnIndex].phase.isActive
@@ -324,21 +476,6 @@ final class ChatController {
         if wasActive, !conversations[index].turns[turnIndex].phase.isActive {
             replyEnded()
         }
-    }
-
-    private func processExited(conversationID: UUID, turnID: String, status: Int32, errors: String) {
-        running[conversationID] = nil
-        guard let index = index(of: conversationID),
-              let turn = conversations[index].turns.last(where: { $0.id == turnID }),
-              turn.phase.isActive
-        else { return }
-        // The agent exited without saying how the turn ended.
-        let detail = errors.split(whereSeparator: \.isNewline).last.map(String.init)?
-            .trimmingCharacters(in: .whitespaces)
-        apply(status == 0
-                ? .finished(result: nil)
-                : .failed(message: detail.flatMap { $0.isEmpty ? nil : $0 } ?? "\(conversations[index].agentName) exited with status \(status)."),
-              to: conversationID, turnID: turnID)
     }
 
     /// Tells the closed notch there's something to see.

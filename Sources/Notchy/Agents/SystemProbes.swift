@@ -188,3 +188,18 @@ enum CommandVersion {
         return String(firstLine[range])
     }
 }
+
+/// Runs a CLI's `--help` to see what the installed version supports.
+enum CommandCapabilities {
+    static func detect(_ backend: AgentChatBackend, command: CommandInstall, searchPath: [String]) -> ProviderCapabilities {
+        var environment = ProcessInfo.processInfo.environment
+        environment["PATH"] = searchPath.joined(separator: ":")
+        environment["NO_COLOR"] = "1"
+        let help = CommandRunner.output(of: command.path, arguments: ["--help"], environment: environment, timeout: 8) ?? ""
+        let subcommand = backend == .codex
+            ? CommandRunner.output(of: command.path, arguments: ["exec", "--help"], environment: environment, timeout: 8) ?? ""
+            : ""
+        guard !help.isEmpty else { return .baseline(for: backend) }
+        return ProviderCapabilities.detect(backend, help: help, subcommandHelp: subcommand)
+    }
+}

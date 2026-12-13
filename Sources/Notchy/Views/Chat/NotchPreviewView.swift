@@ -16,7 +16,7 @@ struct NotchPreviewView: View {
     private var chat: ChatController { model.chat }
 
     var body: some View {
-        if let turn = chat.latestTurn {
+        if let turn = chat.previewTurn {
             // Ticks once a second so a running command's time stays current.
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let started = turn.currentStep.map { clock.start(of: $0.id, at: context.date) }
@@ -24,8 +24,17 @@ struct NotchPreviewView: View {
                 let color = theme.activityColor(activity.kind)
                 VStack(spacing: 0) {
                     HStack(spacing: 0) {
-                        Group {
+                        HStack(spacing: 4) {
                             if let agent = chat.agent { AgentIcon(agent: agent, size: 16) }
+                            // Several sessions at work: say how many.
+                            if chat.runningCount > 1 {
+                                Text("\(chat.runningCount)")
+                                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                                    .foregroundStyle(theme.primaryText)
+                                    .padding(.horizontal, 5)
+                                    .frame(height: 15)
+                                    .background(Capsule().fill(.white.opacity(0.14)))
+                            }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
 

@@ -32,6 +32,8 @@ final class AgentStore {
 
     /// `--version` results, keyed by the CLI's resolved path so an update is noticed.
     private var versionsByBinary: [String: String] = [:]
+    /// What each installed CLI supports, from its own `--help`, keyed by resolved binary path.
+    private var capabilitiesByBinary: [String: ProviderCapabilities] = [:]
     /// Where CLIs are looked for; also the PATH agents are run with, so script-based CLIs find `node`.
     private(set) var searchPath: [String] = []
     private var activityTask: Task<Void, Never>?
@@ -81,6 +83,45 @@ final class AgentStore {
     /// A session of this agent is running right now (in a terminal or an editor).
     func isRunning(_ agent: DetectedAgent) -> Bool { activity[agent.id]?.isActive ?? false }
 
+    /// What the agent's installed CLI supports. Until detection has run, only the basics.
+    func capabilities(of agent: DetectedAgent) -> ProviderCapabilities? {
+        guard let backend = AgentChatBackend(agentID: agent.id) else { return nil }
+        return agent.commandLine.flatMap { capabilitiesByBinary[$0.resolvedPath] } ?? .baseline(for: backend)
+    }
+
+    /// What the agent's CLI supports, detecting it first if that hasn't happened yet, so a turn
+    /// never starts with less than the installed version offers.
+    func resolvedCapabilities(of agent: DetectedAgent) async -> ProviderCapabilities? {
+        guard let backend = AgentChatBackend(agentID: agent.id) else { return nil }
+        guard let command = agent.commandLine else { return .baseline(for: backend) }
+        if let known = capabilitiesByBinary[command.resolvedPath] { return known }
+        let path = searchPath
+        let detected = await Task.detached(priority: .userInitiated) {
+            CommandCapabilities.detect(backend, command: command, searchPath: path)
+        }.value
+        capabilitiesByBinary[command.resolvedPath] = detected
+        return detected
+    }
+
+    /// Reads each chat-capable CLI's `--help` once per binary, in the background.
+    private func refreshCapabilities() {
+        let missing = chatCapable.compactMap { agent -> (AgentChatBackend, CommandInstall)? in
+            guard let backend = AgentChatBackend(agentID: agent.id), let command = agent.commandLine,
+                  capabilitiesByBinary[command.resolvedPath] == nil else { return nil }
+            return (backend, command)
+        }
+        guard !missing.isEmpty else { return }
+        let path = searchPath
+        Task {
+            for (backend, command) in missing {
+                let detected = await Task.detached(priority: .utility) {
+                    CommandCapabilities.detect(backend, command: command, searchPath: path)
+                }.value
+                capabilitiesByBinary[command.resolvedPath] = detected
+            }
+        }
+    }
+
     func version(of agent: DetectedAgent) -> String? {
         agent.commandLine.flatMap { versionsByBinary[$0.resolvedPath] }
     }
@@ -129,7 +170,20 @@ final class AgentStore {
     /// Looks for every agent again. The login shell's PATH is read on the first scan, or
     /// again when `rereadShellPath` is set (after the user installs something new).
     func rescan(rereadShellPath: Bool = false) async {
-        guard !isScanning else { return }
+        // A scan already running: wait for its result rather than returning before agents are known.
+        if let scan = currentScan {
+            await scan.value
+            return
+        }
+        let scan = Task { await performScan(rereadShellPath: rereadShellPath) }
+        currentScan = scan
+        await scan.value
+        currentScan = nil
+    }
+
+    @ObservationIgnored private var currentScan: Task<Void, Never>?
+
+    private func performScan(rereadShellPath: Bool) async {
         isScanning = true
         defer { isScanning = false }
 
@@ -151,6 +205,7 @@ final class AgentStore {
         hasScanned = true
         lastScan = .now
         refreshVersions()
+        refreshCapabilities()
         refreshActivity()
         refreshLastUsed()
     }
