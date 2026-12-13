@@ -83,8 +83,8 @@ private struct ActivityDetail: View {
     let activity: NotchActivity
 
     var body: some View {
-        (Text(activity.detail)
-            + Text(activity.meta.map { "  \($0)" } ?? "").foregroundStyle(theme.secondaryText.opacity(0.6)))
+        let meta = Text(activity.meta.map { "  \($0)" } ?? "").foregroundStyle(theme.secondaryText.opacity(0.6))
+        Text("\(activity.detail)\(meta)")
             .font(.system(size: 12.5, weight: .medium))
             .monospacedDigit()
             .foregroundStyle(theme.secondaryText)

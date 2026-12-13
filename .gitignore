@@ -2,3 +2,6 @@
 .swiftpm/
 *.xcodeproj/xcuserdata/
 .DS_Store
+# Local-only: editor settings and design reference media
+.vscode/
+*.mp4
