@@ -15,7 +15,8 @@ switch between Claude Code and Codex sessions from there, without opening either
 | State | What it shows |
 | --- | --- |
 | Idle | The camera housing, nothing more |
-| Pointer touches it | The notch swells slightly at once, then springs open after a short hover. There's no shadow or backdrop: just the black shape morphing. |
+| Pointer touches it | The notch swells slightly at once, with a trackpad tap, then springs open after a short hover. There's no shadow or backdrop: just the black shape morphing. |
+| Two-finger swipe | Swipe down on the closed notch: it stretches like rubber, then pops open. Swipe up on the open notch's header to put it away. |
 | Open | The agent's logo (the switcher), model ⌄ and project folder ⌄; New chat, History, Folders and ⋯. An "Ask anything…" bar with dictation, attach and send. Colours follow the agent: terracotta, cream and serif replies for Claude; indigo for Codex. |
 | History (⌥A) | Every saved session of the agent, from its own logs. Choose one to load it and continue. |
 | Folders (⌥B) | Every folder the agent has worked in. Choose one to work there; its count shows that folder's sessions. |
@@ -28,9 +29,19 @@ Details:
 - **Logos** are read from software already installed: the Claude app or the Claude Code editor extension, and the Codex app. NOTCHY bundles no brand artwork; anything else falls back to a plain tile.
 - **Project folder ⌄** sets the folder the agent runs in. Recent folders are one click away. A new folder starts a new conversation.
 - **+** (or dropping files on the notch) attaches files. Their paths are added to your message.
+  - A green "“screenshot.png” attached" confirmation appears with a trackpad tap.
+  - Images show a thumbnail.
+  - The notch stays open while the file picker is up, and for a moment after, so you see the result.
+  - Dragging files over the notch opens it and outlines a "Drop to attach" area.
+- **Unsent prompts are kept.** Start typing, switch to New chat or another session, and the prompt (and its attachments) is waiting when you come back, even after restarting NOTCHY. History marks such sessions "Unsent draft".
 - **⌥A / ⌥B** work while the notch is open, so they don't take over "å" and "∫" elsewhere. Pressing one again goes back to the chat.
 - Follow-ups continue the agent's own session (`--resume` / `codex exec resume`), including sessions reopened from History.
-- Agents run with their safe defaults. Claude Code's normal permission mode declines edits, because there's no one to approve them. Codex runs in its read-only sandbox. Approving actions from the notch comes later.
+- **Approvals:** when an agent needs permission (writing a file, running a command), an approval card appears above the input. It shows what the agent wants to do and why, with **Allow**, **Deny**, and **Allow for Session** where Codex offers it. ⌘↩ allows.
+  - The closed notch turns amber with "Needs approval" and taps the trackpad.
+  - No answer within 5 minutes means deny.
+  - Agents keep their own safety settings: Claude Code's default permission mode and deny rules, and Codex's read-only sandbox with on-request approvals. NOTCHY never widens them.
+  - Details: [docs/RUNTIME.md](docs/RUNTIME.md).
+- **Several conversations can run at once.** The History page lists them under "Running now".
 
 ## Settings
 
@@ -103,7 +114,9 @@ of the main display.
 | `Sources/Notchy/Agents/AgentStore.swift` | Detection results, the user's choices, live activity |
 | `Sources/Notchy/Settings/` | `NotchSettings` (preferences, haptics, launch at login) and the Settings window: sidebar shell, pages, card components |
 | `Sources/NotchyCore/Chat/` | Per-agent CLI arguments, stream parsers (Claude Code `stream-json`, Codex `exec --json`), the turn reducer, markdown blocks, session logs, and `NotchActivity` (a turn → the indicator's text). All tested. |
-| `Sources/Notchy/Chat/` | `AgentProcess` runs one turn of the CLI; `ChatController` holds conversations, draft, attachments and project folder |
+| `Sources/NotchyCore/Runtime/` | Unified agent runtime: provider sessions (Claude Code, Codex app-server, Codex exec fallback), process manager, capability detection, approval queue, broker and helper. See [docs/RUNTIME.md](docs/RUNTIME.md). |
+| `Sources/Notchy/Runtime/` | `SessionManager` (live sessions, any number at once) and `ApprovalCenter` (approvals, timeouts, routing) |
+| `Sources/Notchy/Chat/` | `ChatController` holds conversations, draft, attachments and project folder, and delegates running to `SessionManager` |
 | `Sources/Notchy/Views/Chat/` | The open notch (header, transcript, composer) and the closed preview |
 
 ### Development aids
@@ -113,11 +126,15 @@ NOTCHY_PIN_OPEN=1 .build/Notchy.app/Contents/MacOS/Notchy           # keep the n
 NOTCHY_SEND="Explain this repo" .build/Notchy.app/Contents/MacOS/Notchy   # send one prompt at launch
 NOTCHY_PIN_OPEN=1 NOTCHY_PAGE=history .build/Notchy.app/Contents/MacOS/Notchy  # open on History (or folders)
 NOTCHY_SETTINGS=appearance .build/Notchy.app/Contents/MacOS/Notchy               # open Settings on a page
+NOTCHY_DEMO_CYCLE=1 .build/Notchy.app/Contents/MacOS/Notchy                      # open/close on a loop, to record the animation
+NOTCHY_ATTACH="/a.png:/b.txt" .build/Notchy.app/Contents/MacOS/Notchy            # attach files at launch, as a drop would
 ```
 
-The panel is always sized to the notch it shows, plus room for the shadow. It grows at once and
-shrinks after the animation, so empty corners never block clicks meant for the windows
-underneath. While closed, the panel ignores the mouse, so clicks go through to the menu bar.
+The panel is sized once, to the largest the notch can be, and never resized: resizing a window
+mid-animation is what makes notches stutter. Only the black shape inside it animates, with
+interactive springs for hover and swipes, a light settle on open, and no bounce on close. The
+panel takes the mouse only while the pointer is over the notch as drawn. Everywhere else, and
+whenever the notch is closed, clicks and scrolls go straight through to the apps underneath.
 
 ### Building without Xcode
 

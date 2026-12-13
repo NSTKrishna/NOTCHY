@@ -30,8 +30,9 @@ struct NotchTheme: Equatable, Sendable {
         case .writing, .responding: return palette[3]
         case .terminal: return palette[4]
         case .success: return accent
-        case .failed: return Color(red: 1.0, green: 0.42, blue: 0.36)
+        case .failed, .limited: return Color(red: 1.0, green: 0.42, blue: 0.36)
         case .stopped: return secondaryText
+        case .waiting: return Color(red: 1.0, green: 0.76, blue: 0.28) // Amber: needs you, in every theme.
         }
     }
 
@@ -339,9 +340,12 @@ struct FileChip: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+            let thumbnail = FileThumbnails.thumbnail(for: url)
+            Image(nsImage: thumbnail.image)
                 .resizable()
-                .frame(width: compact ? 13 : 15, height: compact ? 13 : 15)
+                .aspectRatio(contentMode: .fill)
+                .frame(width: compact ? 13 : (thumbnail.isPicture ? 18 : 15), height: compact ? 13 : (thumbnail.isPicture ? 18 : 15))
+                .clipShape(RoundedRectangle(cornerRadius: thumbnail.isPicture ? 4 : 0, style: .continuous))
             Text(url.lastPathComponent)
                 .font(.system(size: compact ? 11 : 12))
                 .foregroundStyle(theme.primaryText.opacity(compact ? 0.75 : 1))
@@ -365,5 +369,36 @@ struct FileChip: View {
         .background(Capsule().fill(.white.opacity(compact ? 0.06 : 0.08)))
         .onHover { hover.isHovering = $0 }
         .help(url.path)
+    }
+}
+
+/// Small previews for attached files: the picture itself for images, the Finder icon otherwise.
+@MainActor
+enum FileThumbnails {
+    struct Thumbnail {
+        let image: NSImage
+        let isPicture: Bool
+    }
+
+    private static var cache: [URL: Thumbnail] = [:]
+    private static let pictureTypes: Set<String> = ["png", "jpg", "jpeg", "gif", "heic", "heif", "webp", "tiff", "tif", "bmp"]
+
+    static func thumbnail(for url: URL) -> Thumbnail {
+        if let cached = cache[url] { return cached }
+        var result = Thumbnail(image: NSWorkspace.shared.icon(forFile: url.path), isPicture: false)
+        if pictureTypes.contains(url.pathExtension.lowercased()), let picture = NSImage(contentsOf: url),
+           picture.size.width > 0, picture.size.height > 0 {
+            // Draw a small copy rather than keeping a full-size image per chip.
+            let side: CGFloat = 64
+            let scale = side / min(picture.size.width, picture.size.height)
+            let size = NSSize(width: picture.size.width * scale, height: picture.size.height * scale)
+            let small = NSImage(size: size)
+            small.lockFocus()
+            picture.draw(in: NSRect(origin: .zero, size: size))
+            small.unlockFocus()
+            result = Thumbnail(image: small, isPicture: true)
+        }
+        cache[url] = result
+        return result
     }
 }

@@ -104,6 +104,36 @@ private struct HistoryList: View {
 
     var body: some View {
         let sessions = model.chat.library.sessions(for: agent.id, in: folder)
+        let running = folder == nil ? model.chat.runningConversations : []
+        if !running.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Running now")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(theme.tertiaryText)
+                    .padding(.leading, 10)
+                    .padding(.bottom, 2)
+                ForEach(running) { conversation in
+                    let activity = conversation.turns.last.map { NotchActivity.from($0) }
+                    let waiting = model.chat.runtime.approvals.pending(for: conversation.id.uuidString).count
+                    PageRow(
+                        title: conversation.title,
+                        detail: [conversation.agentName, activity?.label,
+                                 waiting > 0 ? "\(waiting) waiting for you" : nil,
+                                 conversation.workingDirectory.lastPathComponent].compactMap { $0 }.joined(separator: " · "),
+                        systemImage: waiting > 0 ? "exclamationmark.bubble" : "bolt.horizontal.circle",
+                        isCurrent: model.chat.current?.id == conversation.id
+                    ) {
+                        model.chat.open(conversation)
+                        model.showChat()
+                    }
+                }
+                Text("Past sessions")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(theme.tertiaryText)
+                    .padding(.leading, 10)
+                    .padding(.top, 10)
+            }
+        }
         if sessions.isEmpty {
             EmptyPageMessage(text: model.chat.library.loading.contains(agent.id)
                              ? "Reading \(agent.definition.name)'s sessions…"
@@ -111,12 +141,14 @@ private struct HistoryList: View {
         } else {
             LazyVStack(alignment: .leading, spacing: 2) {
                 ForEach(sessions) { session in
+                    let hasDraft = model.chat.hasDraft(sessionID: session.id)
                     PageRow(
                         title: session.title,
-                        detail: [folder == nil ? session.workingDirectory.map { ($0 as NSString).lastPathComponent } : nil,
+                        detail: [hasDraft ? "Unsent draft" : nil,
+                                 folder == nil ? session.workingDirectory.map { ($0 as NSString).lastPathComponent } : nil,
                                  session.updated.formatted(.relative(presentation: .named))]
                             .compactMap { $0 }.joined(separator: " · "),
-                        systemImage: "bubble.left",
+                        systemImage: hasDraft ? "pencil.line" : "bubble.left",
                         isCurrent: model.chat.current?.agentSessionID == session.id
                     ) {
                         model.chat.openSession(session)

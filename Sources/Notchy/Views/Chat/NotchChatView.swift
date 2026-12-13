@@ -36,6 +36,46 @@ struct NotchChatView: View {
             chat.attach(urls)
             model.showChat()
             return true
+        } isTargeted: { targeted in
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) { model.isDropTargeted = targeted }
+        }
+        // A header picker, as a card over the content (which dims behind it).
+        .overlay(alignment: .topLeading) {
+            if let dropdown = model.dropdown, let agent = chat.agent {
+                ZStack(alignment: .topLeading) {
+                    Rectangle()
+                        .fill(Color.black.opacity(0.5))
+                        .padding(.top, model.headerHeight)
+                        .contentShape(Rectangle())
+                        .onTapGesture { model.closeDropdown() }
+                    Group {
+                        switch dropdown {
+                        case .model: ModelPickerCard(chat: chat, agent: agent, close: model.closeDropdown)
+                        case .folder: FolderPickerCard(chat: chat, close: model.closeDropdown)
+                        }
+                    }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        withAnimation(NotchMotion.resize) { model.dropdownHeight = height }
+                        model.onShapeChange?()
+                    }
+                    .padding(.top, model.headerHeight + 4)
+                    .padding(.leading, 30)
+                    .transition(.asymmetric(
+                        insertion: .scale(scale: 0.92, anchor: .topLeading).combined(with: .opacity)
+                            .animation(.spring(response: 0.3, dampingFraction: 0.82)),
+                        removal: .opacity.animation(.easeOut(duration: 0.12))))
+                }
+                .transition(.opacity)
+            }
+        }
+        // While files are dragged over it, the notch says it will take them.
+        .overlay {
+            if model.isDropTargeted {
+                DropHint()
+                    .padding(.top, model.headerHeight)
+                    .padding(.bottom, NotchViewModel.Layout.bottomPadding)
+                    .transition(.opacity)
+            }
         }
     }
 
@@ -77,12 +117,25 @@ private struct ChatHeader: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            HStack(spacing: 9) {
+            HStack(spacing: 6) {
                 if let agent = chat.agent {
                     AgentSwitcher(chat: chat, agent: agent)
-                    ModelMenu(chat: chat, agent: agent)
-                        .layoutPriority(1)
-                    ProjectMenu(chat: chat)
+                    HeaderChip(title: chat.modelLabel(for: agent),
+                               detail: chat.effort(for: agent).map { "· " + AgentModels.effortName($0) },
+                               isOpen: model.dropdown == .model, maxTitleWidth: 96) {
+                        model.toggleDropdown(.model)
+                    }
+                    .help("Model and effort")
+                    ViewThatFits(in: .horizontal) {
+                        HeaderChip(systemImage: "folder", title: chat.projectFolder.lastPathComponent,
+                                   isOpen: model.dropdown == .folder, maxTitleWidth: 90) {
+                            model.toggleDropdown(.folder)
+                        }
+                        HeaderChip(systemImage: "folder", title: "", isOpen: model.dropdown == .folder, maxTitleWidth: 0) {
+                            model.toggleDropdown(.folder)
+                        }
+                    }
+                    .help("Working in \(ExecutableSearchPath.abbreviatingHome(chat.projectFolder.path, home: NSHomeDirectory()))")
                 } else {
                     StatusOrb(size: 12)
                     Text("NOTCHY")
@@ -175,121 +228,8 @@ private struct AgentSwitcher: View {
     }
 }
 
-/// "Opus 5.5 ⌄": pick the model and how hard it thinks. Changes apply from the next message.
-private struct ModelMenu: View {
-    let chat: ChatController
-    let agent: DetectedAgent
 
-    var body: some View {
-        let menu = chat.modelMenu(for: agent)
-        let chosenModel = chat.model(for: agent)
-        Menu {
-            Picker("Model", selection: Binding(
-                get: { chosenModel ?? "" },
-                set: { chat.setModel($0.isEmpty ? nil : $0, for: agent) }
-            )) {
-                Text(menu.name(of: menu.defaultModelID).map { "Default (\($0))" } ?? "Default").tag("")
-                ForEach(menu.options) { option in
-                    Text(option.name).tag(option.id)
-                }
-            }
-            .pickerStyle(.inline)
 
-            let efforts = menu.efforts(for: chosenModel)
-            if !efforts.isEmpty {
-                Picker("Effort", selection: Binding(
-                    get: { chat.effort(for: agent) ?? "" },
-                    set: { chat.setEffort($0.isEmpty ? nil : $0, for: agent) }
-                )) {
-                    Text(menu.defaultEffort.map { "Default (\(AgentModels.effortName($0)))" } ?? "Default").tag("")
-                    ForEach(efforts, id: \.self) { effort in
-                        Text(AgentModels.effortName(effort)).tag(effort)
-                    }
-                }
-                .pickerStyle(.inline)
-            }
-        } label: {
-            HeaderMenuLabel(text: chat.modelLabel(for: agent))
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Model and effort for \(agent.definition.name)")
-    }
-}
-
-/// The folder the agent works in, with recent folders one click away.
-private struct ProjectMenu: View {
-    let chat: ChatController
-
-    var body: some View {
-        Menu {
-            Section("Project folder") {
-                ForEach(chat.recentFolders, id: \.self) { folder in
-                    Button {
-                        chat.setProjectFolder(folder)
-                    } label: {
-                        Text(folder.lastPathComponent)
-                        Text(abbreviate(folder.deletingLastPathComponent().path))
-                    }
-                }
-            }
-            Divider()
-            Button("Choose Folder…") { chat.chooseProjectFolder() }
-        } label: {
-            // The whole name when there's room beside the model, otherwise just the icon.
-            ViewThatFits(in: .horizontal) {
-                HeaderMenuLabel(text: chat.projectFolder.lastPathComponent, systemImage: "folder")
-                HeaderMenuLabel(text: chat.projectFolder.lastPathComponent, systemImage: "folder", maxTextWidth: 64)
-                HeaderMenuLabel(text: nil, systemImage: "folder")
-            }
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .help("Working in \(abbreviate(chat.projectFolder.path))")
-    }
-
-    private func abbreviate(_ path: String) -> String {
-        ExecutableSearchPath.abbreviatingHome(path, home: NSHomeDirectory())
-    }
-}
-
-/// Grey text with a small chevron, brightening under the pointer.
-private struct HeaderMenuLabel: View {
-    let text: String?
-    var systemImage: String?
-    /// Shortens the text in the middle to fit, when set.
-    var maxTextWidth: CGFloat?
-    @StateObject private var hover = HoverState()
-
-    var body: some View {
-        HStack(spacing: 4) {
-            if let systemImage {
-                Image(systemName: systemImage).font(.system(size: 10, weight: .medium))
-            }
-            if let text {
-                if let maxTextWidth {
-                    Text(text)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .frame(maxWidth: maxTextWidth)
-                } else {
-                    Text(text)
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-            }
-            Image(systemName: "chevron.down")
-                .font(.system(size: 8, weight: .bold))
-        }
-        .font(.system(size: 12, weight: .medium))
-        .foregroundStyle(.white.opacity(hover.isHovering ? 0.9 : 0.55))
-        .contentShape(Rectangle())
-        .onHover { hover.isHovering = $0 }
-    }
-}
 
 /// A gentle pulse while the agent works.
 private struct Breathing: ViewModifier {
@@ -315,10 +255,22 @@ private struct Composer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let request = chat.currentApprovals.first {
+                ApprovalCard(request: request, position: 1, total: chat.currentApprovals.count, chat: chat)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            } else if let elsewhere = chat.pendingApprovals.first {
+                OtherSessionApprovals(count: chat.pendingApprovals.count) { chat.showConversation(for: elsewhere) }
+            }
+            if let notice = chat.notice {
+                NoticePill(notice: notice)
+                    .transition(.asymmetric(insertion: .scale(scale: 0.92, anchor: .bottomLeading).combined(with: .opacity),
+                                            removal: .opacity))
+            }
             if !chat.attachments.isEmpty {
                 FlowLayout {
                     ForEach(chat.attachments, id: \.self) { url in
                         FileChip(url: url) { chat.removeAttachment(url) }
+                            .transition(.scale(scale: 0.7).combined(with: .opacity))
                     }
                 }
                 .padding(8)
@@ -433,5 +385,47 @@ private struct ChooseAgentPrompt: View {
         .frame(minHeight: NotchViewModel.Layout.inputHeight + 8)
         .background(RoundedRectangle(cornerRadius: 17, style: .continuous).fill(theme.surface))
         .overlay(GrainOverlay(opacity: 0.08).clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous)))
+    }
+}
+
+/// "“screenshot.png” attached": a short-lived confirmation above the input.
+private struct NoticePill: View {
+    @Environment(\.notchTheme) private var theme
+    let notice: ChatController.Notice
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: notice.kind == .success ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                .foregroundStyle(notice.kind == .success ? Color.green : Color(red: 1.0, green: 0.76, blue: 0.28))
+            Text(notice.text)
+                .foregroundStyle(theme.primaryText)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .font(.system(size: 12, weight: .medium))
+        .padding(.horizontal, 10)
+        .frame(height: 26)
+        .background(Capsule().fill(theme.raised))
+        .overlay(Capsule().strokeBorder(theme.hairline))
+    }
+}
+
+/// Shown over the open notch while files are dragged onto it.
+private struct DropHint: View {
+    @Environment(\.notchTheme) private var theme
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .fill(theme.accent.opacity(0.12))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(theme.accent.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
+            )
+            .overlay {
+                Label("Drop to attach", systemImage: "paperclip")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(theme.primaryText)
+            }
+            .allowsHitTesting(false)
     }
 }
