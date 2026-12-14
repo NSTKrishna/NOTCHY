@@ -16,7 +16,12 @@ struct NotchChatView: View {
             ChatHeader(model: model, openSettings: openSettings)
                 .frame(height: model.headerHeight)
 
-            if model.page != .chat, let agent = chat.agent {
+            if model.page.isLive {
+                LivePageView(model: model)
+                    .padding(.top, 2)
+                    .transition(.notchPage)
+                    .id("live")
+            } else if model.page != .chat, let agent = chat.agent {
                 // One view for both pages, so switching between them swaps only the list.
                 NotchPageView(model: model, agent: agent)
                     .padding(.top, 2)
@@ -31,17 +36,10 @@ struct NotchChatView: View {
         }
         .padding(.horizontal, NotchViewModel.Layout.horizontalPadding)
         .foregroundStyle(theme.primaryText)
-        .dropDestination(for: URL.self) { urls, _ in
-            guard chat.agent != nil else { return false }
-            chat.attach(urls)
-            model.showChat()
-            return true
-        } isTargeted: { targeted in
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) { model.isDropTargeted = targeted }
-        }
         // A header picker, as a card over the content (which dims behind it).
         .overlay(alignment: .topLeading) {
-            if let dropdown = model.dropdown, let agent = chat.agent {
+            if let dropdown = model.dropdown, dropdown == .more || chat.agent != nil {
+                let anchor: UnitPoint = dropdown == .more ? .topTrailing : .topLeading
                 ZStack(alignment: .topLeading) {
                     Rectangle()
                         .fill(Color.black.opacity(0.5))
@@ -49,19 +47,29 @@ struct NotchChatView: View {
                         .contentShape(Rectangle())
                         .onTapGesture { model.closeDropdown() }
                     Group {
-                        switch dropdown {
-                        case .model: ModelPickerCard(chat: chat, agent: agent, close: model.closeDropdown)
-                        case .folder: FolderPickerCard(chat: chat, close: model.closeDropdown)
+                        switch (dropdown, chat.agent) {
+                        case (.more, _): MoreMenuCard(model: model, openSettings: openSettings)
+                        case (.agent, _): AgentPickerCard(chat: chat, close: model.closeDropdown)
+                        case let (.model, agent?): ModelPickerCard(chat: chat, agent: agent, close: model.closeDropdown)
+                        case (.folder, _): FolderPickerCard(chat: chat, close: model.closeDropdown)
+                        default: EmptyView()
                         }
                     }
+                    // Its own height, whatever room the notch has now, so the notch can grow to fit it.
+                    .fixedSize(horizontal: false, vertical: true)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                         withAnimation(NotchMotion.resize) { model.dropdownHeight = height }
                         model.onShapeChange?()
                     }
                     .padding(.top, model.headerHeight + 4)
-                    .padding(.leading, 30)
+                    // Under the control that opened it: the logo for the agent card, past it for
+                    // model and folder.
+                    .padding(.leading, dropdown == .agent ? NotchViewModel.Layout.horizontalPadding
+                             : (dropdown == .model || dropdown == .folder ? 30 : 0))
+                    .padding(.trailing, dropdown == .more ? NotchViewModel.Layout.horizontalPadding : 0)
+                    .frame(maxWidth: .infinity, alignment: dropdown == .more ? .trailing : .leading)
                     .transition(.asymmetric(
-                        insertion: .scale(scale: 0.92, anchor: .topLeading).combined(with: .opacity)
+                        insertion: .scale(scale: 0.92, anchor: anchor).combined(with: .opacity)
                             .animation(.spring(response: 0.3, dampingFraction: 0.82)),
                         removal: .opacity.animation(.easeOut(duration: 0.12))))
                 }
@@ -119,7 +127,7 @@ private struct ChatHeader: View {
         HStack(spacing: 0) {
             HStack(spacing: 6) {
                 if let agent = chat.agent {
-                    AgentSwitcher(chat: chat, agent: agent)
+                    AgentSwitcher(model: model, agent: agent)
                     HeaderChip(title: chat.modelLabel(for: agent),
                                detail: chat.effort(for: agent).map { "· " + AgentModels.effortName($0) },
                                isOpen: model.dropdown == .model, maxTitleWidth: 96) {
@@ -147,6 +155,7 @@ private struct ChatHeader: View {
             Color.clear.frame(width: model.geometry.closedSize.width + 4) // Camera housing.
 
             HStack(spacing: 7) {
+                LiveButton(model: model)
                 CircleIconButton(systemImage: "square.and.pencil", help: "New chat") {
                     chat.newConversation()
                     model.showChat()
@@ -162,13 +171,8 @@ private struct ChatHeader: View {
                     model.toggle(.folders)
                 }
                 .disabled(chat.agent == nil)
-                CircleMenuButton(systemImage: "ellipsis", help: "More") {
-                    Button("History    ⌥A") { model.toggle(.history(folder: nil)) }
-                    Button("Folders    ⌥B") { model.toggle(.folders) }
-                    Divider()
-                    Button("Choose Project Folder…") { chat.chooseProjectFolder() }
-                    Button("Settings…", action: openSettings)
-                    Button("Quit NOTCHY") { NSApp.terminate(nil) }
+                CircleIconButton(systemImage: "ellipsis", help: "More", isSelected: model.dropdown == .more) {
+                    model.toggleDropdown(.more)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -177,59 +181,46 @@ private struct ChatHeader: View {
     }
 }
 
-/// The agent's logo, which opens a menu to switch agents when there's more than one. By default
-/// the notch follows whichever agent is most active; picking one sticks until "Automatic".
+/// The agent's logo, which opens the agent picker when there's more than one. By default the
+/// notch follows whichever agent is most active; picking one sticks until "Automatic".
 private struct AgentSwitcher: View {
     @Environment(\.notchTheme) private var theme
-    let chat: ChatController
+    let model: NotchViewModel
     let agent: DetectedAgent
     @StateObject private var hover = HoverState()
 
+    private var chat: ChatController { model.chat }
+
     var body: some View {
-        let agents = chat.availableAgents
-        Menu {
-            Button {
-                chat.switchAgent(to: nil)
-            } label: {
-                Text(chat.pickedAgentID == nil ? "✓ Automatic" : "Automatic")
-                Text("Follows the agent you're using")
-            }
-            Divider()
-            ForEach(agents) { option in
-                Button {
-                    chat.switchAgent(to: option)
-                } label: {
-                    Text((chat.pickedAgentID == option.id ? "✓ " : "") + option.definition.name)
-                    Text(chat.isRunning(option) ? "Running now" : "Not running")
-                }
-            }
-        } label: {
-            HStack(spacing: 3) {
+        let canSwitch = chat.availableAgents.count > 1
+        let isOpen = model.dropdown == .agent
+        Button { model.toggleDropdown(.agent) } label: {
+            HStack(spacing: 4) {
                 AgentIcon(agent: agent, size: 20)
                     .modifier(Breathing(active: chat.isRunning))
-                if agents.count > 1 {
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 7, weight: .bold))
-                        .foregroundStyle(theme.primaryText.opacity(hover.isHovering ? 0.9 : 0.45))
+                if canSwitch {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(theme.secondaryText.opacity(hover.isHovering || isOpen ? 1 : 0.7))
+                        .rotationEffect(.degrees(isOpen ? 180 : 0))
                 }
             }
-            .padding(3)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(hover.isHovering ? theme.accent.opacity(0.2) : .clear))
-            .contentShape(Rectangle())
-            .onHover { hover.isHovering = $0 }
+            .padding(.leading, 3)
+            .padding(.trailing, canSwitch ? 7 : 3)
+            .frame(height: 26)
+            .background(Capsule().fill(isOpen ? theme.accent.opacity(0.22)
+                                       : (hover.isHovering ? Color.white.opacity(0.12) : .clear)))
+            .overlay(Capsule().strokeBorder(isOpen ? theme.accent.opacity(0.5) : .clear))
+            .contentShape(Capsule())
         }
-        .menuStyle(.button)
         .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .disabled(agents.count < 2)
-        .help(agents.count > 1 ? "\(agent.definition.name): switch agent" : agent.definition.name)
+        .onHover { hover.isHovering = $0 }
+        .disabled(!canSwitch)
+        .animation(.easeOut(duration: 0.15), value: hover.isHovering)
+        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isOpen)
+        .help(canSwitch ? "\(agent.definition.name): switch agent" : agent.definition.name)
     }
 }
-
-
-
 
 /// A gentle pulse while the agent works.
 private struct Breathing: ViewModifier {
@@ -266,18 +257,6 @@ private struct Composer: View {
                     .transition(.asymmetric(insertion: .scale(scale: 0.92, anchor: .bottomLeading).combined(with: .opacity),
                                             removal: .opacity))
             }
-            if !chat.attachments.isEmpty {
-                FlowLayout {
-                    ForEach(chat.attachments, id: \.self) { url in
-                        FileChip(url: url) { chat.removeAttachment(url) }
-                            .transition(.scale(scale: 0.7).combined(with: .opacity))
-                    }
-                }
-                .padding(8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(theme.surface))
-                .overlay(GrainOverlay(opacity: 0.05).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)))
-            }
             InputBar(chat: chat, dismiss: dismiss)
         }
     }
@@ -289,9 +268,38 @@ private struct InputBar: View {
     let dismiss: () -> Void
     @FocusState private var focused: Bool
 
+    /// The text and the attachment tiles start on the same line.
+    private static let inset: CGFloat = 14
+    private static let tileSide: CGFloat = 54
+
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !chat.attachments.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(chat.attachments, id: \.self) { url in
+                            AttachmentTile(url: url, side: Self.tileSide) { chat.removeAttachment(url) }
+                                .transition(.scale(scale: 0.6, anchor: .bottomLeading).combined(with: .opacity))
+                        }
+                    }
+                    .padding(.horizontal, Self.inset)
+                }
+                .frame(height: Self.tileSide)
+                .padding(.top, 12)
+                .transition(.opacity)
+            }
+            textRow
+        }
+        .background(RoundedRectangle(cornerRadius: 17, style: .continuous).fill(theme.surface))
+        .overlay(GrainOverlay(opacity: 0.08).clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous)))
+        .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(theme.hairline))
+        .contentShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .onTapGesture { focused = true }
+    }
+
+    private var textRow: some View {
         HStack(alignment: .center, spacing: 6) {
-            TextField("Ask anything…", text: Binding(get: { chat.draft }, set: { chat.draft = $0 }), axis: .vertical)
+            TextField(chat.attachments.isEmpty ? "Ask anything…" : "Add a message, or just send", text: Binding(get: { chat.draft }, set: { chat.draft = $0 }), axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 15))
                 .lineLimit(1...5)
@@ -311,14 +319,9 @@ private struct InputBar: View {
             SendButton(chat: chat)
                 .padding(.leading, 2)
         }
-        .padding(.leading, 16)
+        .padding(.leading, Self.inset)
         .padding(.trailing, 8)
         .frame(minHeight: NotchViewModel.Layout.inputHeight)
-        .background(RoundedRectangle(cornerRadius: 17, style: .continuous).fill(theme.surface))
-        .overlay(GrainOverlay(opacity: 0.08).clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous)))
-        .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(theme.hairline))
-        .contentShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
-        .onTapGesture { focused = true }
     }
 }
 

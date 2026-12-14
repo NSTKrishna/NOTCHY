@@ -98,8 +98,14 @@ struct PickerSectionTitle: View {
 struct PickerRow: View {
     @Environment(\.notchTheme) private var theme
     var systemImage: String?
+    /// Drawn in place of `systemImage`, such as an agent's logo.
+    var leading: AnyView?
     let title: String
     var subtitle: String?
+    /// A dot before the subtitle, such as green for "running".
+    var subtitleDot: Color?
+    /// A keyboard shortcut shown on the right, such as "⌥A".
+    var shortcut: String?
     var isSelected = false
     var accent = false
     let action: () -> Void
@@ -108,7 +114,9 @@ struct PickerRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                if let systemImage {
+                if let leading {
+                    leading.frame(width: 22, height: 22)
+                } else if let systemImage {
                     Image(systemName: systemImage)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(accent || isSelected ? theme.accent : theme.secondaryText)
@@ -121,14 +129,28 @@ struct PickerRow: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                     if let subtitle {
-                        Text(subtitle)
-                            .font(.system(size: 11))
-                            .foregroundStyle(theme.tertiaryText)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
+                        HStack(spacing: 5) {
+                            if let subtitleDot {
+                                Circle().fill(subtitleDot).frame(width: 6, height: 6)
+                            }
+                            Text(subtitle)
+                                .font(.system(size: 11))
+                                .foregroundStyle(theme.tertiaryText)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
                     }
                 }
                 Spacer(minLength: 8)
+                if let shortcut {
+                    Text(shortcut)
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundStyle(theme.secondaryText)
+                        .padding(.horizontal, 6)
+                        .frame(height: 19)
+                        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.white.opacity(0.07)))
+                        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.white.opacity(0.08)))
+                }
                 if isSelected {
                     Image(systemName: "checkmark")
                         .font(.system(size: 11, weight: .bold))
@@ -143,6 +165,105 @@ struct PickerRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hover.isHovering = $0 }
+    }
+}
+
+// MARK: - More
+
+/// The ⋯ menu: pages, the project folder, Settings and Quit, as a card like the other pickers.
+struct MoreMenuCard: View {
+    let model: NotchViewModel
+    let openSettings: () -> Void
+
+    private var chat: ChatController { model.chat }
+
+    var body: some View {
+        let hasAgent = chat.agent != nil
+        PickerCard(width: 250) {
+            PickerRow(systemImage: "clock.arrow.circlepath", title: "History", shortcut: "⌥A",
+                      isSelected: { if case .history = model.page { true } else { false } }()) {
+                model.toggle(.history(folder: nil))
+            }
+            .disabled(!hasAgent)
+            .opacity(hasAgent ? 1 : 0.4)
+            PickerRow(systemImage: "folder", title: "Folders", shortcut: "⌥B", isSelected: model.page == .folders) {
+                model.toggle(.folders)
+            }
+            .disabled(!hasAgent)
+            .opacity(hasAgent ? 1 : 0.4)
+            PickerRow(systemImage: "dot.radiowaves.left.and.right", title: "Live Sessions", shortcut: "⌥L",
+                      isSelected: model.page.isLive) {
+                model.toggle(.live)
+            }
+            MenuDivider()
+            PickerRow(systemImage: "folder.badge.plus", title: "Choose Project Folder…",
+                      subtitle: ExecutableSearchPath.abbreviatingHome(chat.projectFolder.path, home: NSHomeDirectory())) {
+                model.closeDropdown()
+                chat.chooseProjectFolder()
+            }
+            PickerRow(systemImage: "gearshape", title: "Settings…") {
+                model.closeDropdown()
+                openSettings()
+            }
+            MenuDivider()
+            PickerRow(systemImage: "power", title: "Quit NOTCHY") { NSApp.terminate(nil) }
+        }
+    }
+}
+
+private struct MenuDivider: View {
+    var body: some View {
+        Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1).padding(.horizontal, 8).padding(.vertical, 4)
+    }
+}
+
+// MARK: - Agent
+
+/// Which agent the notch talks to: "Automatic" follows the one in use; picking one sticks.
+struct AgentPickerCard: View {
+    @Environment(\.notchTheme) private var theme
+    let chat: ChatController
+    let close: () -> Void
+
+    var body: some View {
+        let following = chat.pickedAgentID == nil
+        PickerCard(width: 286) {
+            PickerSectionTitle(title: "Agent")
+            PickerRow(leading: AnyView(AutomaticBadge()),
+                      title: "Automatic",
+                      subtitle: following
+                        ? "Following \(chat.agent?.definition.name ?? "the agent you use")"
+                        : "Follows the agent you're using",
+                      isSelected: following) {
+                chat.switchAgent(to: nil)
+                close()
+            }
+            Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1).padding(.horizontal, 8).padding(.vertical, 4)
+            ForEach(chat.availableAgents) { option in
+                let running = chat.isRunning(option)
+                PickerRow(leading: AnyView(AgentIcon(agent: option, size: 22)),
+                          title: option.definition.name,
+                          subtitle: chat.activityLine(for: option),
+                          subtitleDot: running ? Color.green : Color.white.opacity(0.25),
+                          isSelected: chat.pickedAgentID == option.id) {
+                    chat.switchAgent(to: option)
+                    close()
+                }
+            }
+        }
+    }
+}
+
+/// The "Automatic" choice's mark, the same size as an agent's logo.
+private struct AutomaticBadge: View {
+    @Environment(\.notchTheme) private var theme
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 6, style: .continuous)
+            .fill(theme.accent.opacity(0.2))
+            .overlay(Image(systemName: "sparkles")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(theme.accent))
     }
 }
 
