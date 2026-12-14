@@ -56,7 +56,7 @@ private struct TurnView: View {
                 if !turn.attachments.isEmpty {
                     FlowLayout(alignment: .trailing) {
                         ForEach(turn.attachments, id: \.self) { path in
-                            FileChip(url: URL(fileURLWithPath: path), compact: true)
+                            AttachmentTile(url: URL(fileURLWithPath: path), side: 40)
                         }
                     }
                 }
@@ -148,7 +148,7 @@ private struct StepsView: View {
     }
 }
 
-private struct StepRow: View {
+struct StepRow: View {
     @Environment(\.notchTheme) private var theme
     let step: AgentStep
 

@@ -1,5 +1,7 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
+import ImageIO
 import NotchyCore
 
 /// The notch's colours and type, following the agent it talks to. The notch itself stays black
@@ -173,26 +175,6 @@ struct CircleIconButton: View {
     }
 }
 
-/// A round header button that opens a menu.
-struct CircleMenuButton<Content: View>: View {
-    let systemImage: String
-    let help: String
-    @ViewBuilder let content: () -> Content
-    @StateObject private var hover = HoverState()
-
-    var body: some View {
-        Menu(content: content) {
-            CircleIconLabel(systemImage: systemImage, hovering: hover.isHovering)
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .onHover { hover.isHovering = $0 }
-        .help(help)
-    }
-}
-
 /// A borderless symbol button for the input bar (microphone, attach).
 struct BareIconButton: View {
     let systemImage: String
@@ -330,44 +312,70 @@ struct FlowLayout: Layout {
     }
 }
 
-/// A file chip: icon and name, removable when `onRemove` is set.
-struct FileChip: View {
+/// An attached file in the composer or a sent message: pictures as a square preview, other files
+/// as a card with their icon, name and kind. A remove button sits in the corner when it can be removed.
+struct AttachmentTile: View {
     @Environment(\.notchTheme) private var theme
     let url: URL
-    var compact = false
+    var side: CGFloat = 54
     var onRemove: (() -> Void)?
     @StateObject private var hover = HoverState()
 
     var body: some View {
-        HStack(spacing: 5) {
-            let thumbnail = FileThumbnails.thumbnail(for: url)
-            Image(nsImage: thumbnail.image)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-                .frame(width: compact ? 13 : (thumbnail.isPicture ? 18 : 15), height: compact ? 13 : (thumbnail.isPicture ? 18 : 15))
-                .clipShape(RoundedRectangle(cornerRadius: thumbnail.isPicture ? 4 : 0, style: .continuous))
-            Text(url.lastPathComponent)
-                .font(.system(size: compact ? 11 : 12))
-                .foregroundStyle(theme.primaryText.opacity(compact ? 0.75 : 1))
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .frame(maxWidth: 180, alignment: .leading)
+        let thumbnail = FileThumbnails.thumbnail(for: url)
+        let corner = RoundedRectangle(cornerRadius: side > 44 ? 11 : 8, style: .continuous)
+        Group {
+            if thumbnail.isPicture {
+                Image(nsImage: thumbnail.image)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: side, height: side)
+                    .clipShape(corner)
+            } else {
+                HStack(spacing: 8) {
+                    Image(nsImage: thumbnail.image)
+                        .resizable()
+                        .frame(width: side * 0.56, height: side * 0.56)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(url.lastPathComponent)
+                            .font(.system(size: side > 44 ? 12 : 11, weight: .medium))
+                            .foregroundStyle(theme.primaryText)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Text(FileThumbnails.kind(of: url))
+                            .font(.system(size: side > 44 ? 10.5 : 10))
+                            .foregroundStyle(theme.secondaryText)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: 150, alignment: .leading)
+                }
+                .padding(.leading, 8)
+                .padding(.trailing, onRemove == nil ? 10 : 22)
+                .frame(height: side)
+                .background(corner.fill(Color.white.opacity(0.07)))
+            }
+        }
+        .overlay(corner.strokeBorder(Color.white.opacity(hover.isHovering ? 0.22 : 0.1)))
+        .overlay(alignment: .topTrailing) {
             if let onRemove {
                 Button(action: onRemove) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(.white.opacity(hover.isHovering ? 0.8 : 0.4))
-                        .frame(width: 12, height: 12)
-                        .contentShape(Rectangle())
+                        .font(.system(size: 7.5, weight: .heavy))
+                        .foregroundStyle(.white)
+                        .frame(width: 16, height: 16)
+                        .background(Circle().fill(Color.black.opacity(hover.isHovering ? 0.85 : 0.6)))
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.25)))
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .padding(4)
                 .help("Remove")
             }
         }
-        .padding(.horizontal, compact ? 7 : 8)
-        .padding(.vertical, compact ? 3 : 4)
-        .background(Capsule().fill(.white.opacity(compact ? 0.06 : 0.08)))
+        .contentShape(corner)
         .onHover { hover.isHovering = $0 }
+        .animation(.easeOut(duration: 0.15), value: hover.isHovering)
         .help(url.path)
     }
 }
@@ -381,24 +389,30 @@ enum FileThumbnails {
     }
 
     private static var cache: [URL: Thumbnail] = [:]
-    private static let pictureTypes: Set<String> = ["png", "jpg", "jpeg", "gif", "heic", "heif", "webp", "tiff", "tif", "bmp"]
 
     static func thumbnail(for url: URL) -> Thumbnail {
         if let cached = cache[url] { return cached }
         var result = Thumbnail(image: NSWorkspace.shared.icon(forFile: url.path), isPicture: false)
-        if pictureTypes.contains(url.pathExtension.lowercased()), let picture = NSImage(contentsOf: url),
-           picture.size.width > 0, picture.size.height > 0 {
-            // Draw a small copy rather than keeping a full-size image per chip.
-            let side: CGFloat = 64
-            let scale = side / min(picture.size.width, picture.size.height)
-            let size = NSSize(width: picture.size.width * scale, height: picture.size.height * scale)
-            let small = NSImage(size: size)
-            small.lockFocus()
-            picture.draw(in: NSRect(origin: .zero, size: size))
-            small.unlockFocus()
-            result = Thumbnail(image: small, isPicture: true)
+        // A downscaled copy, decoded once (and turned upright), rather than a full-size image per tile.
+        if UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true,
+           let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+           let small = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+               kCGImageSourceCreateThumbnailFromImageAlways: true,
+               kCGImageSourceCreateThumbnailWithTransform: true,
+               kCGImageSourceThumbnailMaxPixelSize: 240,
+           ] as CFDictionary) {
+            result = Thumbnail(image: NSImage(cgImage: small, size: NSSize(width: small.width, height: small.height)),
+                               isPicture: true)
         }
         cache[url] = result
         return result
+    }
+
+    /// "PDF document · 2 MB", "Folder".
+    static func kind(of url: URL) -> String {
+        let values = try? url.resourceValues(forKeys: [.localizedTypeDescriptionKey, .fileSizeKey, .isDirectoryKey])
+        let kind = values?.localizedTypeDescription ?? (url.pathExtension.isEmpty ? "File" : url.pathExtension.uppercased())
+        guard values?.isDirectory != true, let size = values?.fileSize else { return kind }
+        return kind + " · " + ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)
     }
 }

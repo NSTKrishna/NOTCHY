@@ -4,7 +4,7 @@ import AppKit
 ///
 /// It never activates NOTCHY (so the app you are working in keeps focus), follows you to
 /// every Space including full-screen ones, and is skipped by ⌘-Tab and Mission Control.
-final class NotchPanel: NSPanel {
+final class NotchPanel: NSPanel, NSDraggingDestination {
     init(frame: CGRect) {
         super.init(
             contentRect: frame,
@@ -25,6 +25,30 @@ final class NotchPanel: NSPanel {
         acceptsMouseMovedEvents = true
         // Closed, the panel lets every click through to the menu bar under it.
         ignoresMouseEvents = true
+    }
+
+    /// Handles drags that reach the window itself rather than a view, in case no view under the
+    /// pointer claims them.
+    weak var dropTarget: DropCatcherView? {
+        didSet { registerForDraggedTypes(DropCatcherView.acceptedTypes) }
+    }
+
+    func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        dropTarget?.draggingEntered(sender) ?? []
+    }
+
+    func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        dropTarget?.draggingUpdated(sender) ?? []
+    }
+
+    func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        dropTarget?.draggingExited(sender)
+    }
+
+    func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool { dropTarget != nil }
+
+    func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        dropTarget?.performDragOperation(sender) ?? false
     }
 
     // Allowed to become key without activating the app, for text input in later versions.
