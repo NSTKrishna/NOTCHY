@@ -262,8 +262,11 @@ struct MotionPage: View {
             SettingsRow(title: "Activity Indicator", badge: "New") {
                 Toggle("", isOn: $settings.showActivityWhileClosed).toggleStyle(.switch).labelsHidden()
             }
+            SettingsRow(title: "Follow Sessions Everywhere", subtitle: "Claude Code and Codex sessions started in a terminal, an editor or their apps", badge: "New") {
+                Toggle("", isOn: $settings.followOutsideSessions).toggleStyle(.switch).labelsHidden()
+            }
         }
-        SettingsFootnote(text: "With the notch closed, it shows what the agent is doing (reading files, running commands, writing) and stays on “Done” until you look.")
+        SettingsFootnote(text: "With the notch closed, it shows what the agent is doing (reading files, running commands, writing) and stays on “Done” until you look. Sessions elsewhere are followed through the logs the agents keep on this Mac; nothing leaves it. Open them all with ⌥L.")
     }
 }
 

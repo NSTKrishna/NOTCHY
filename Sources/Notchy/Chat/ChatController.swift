@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import Observation
+import UniformTypeIdentifiers
 import NotchyCore
 
 /// The notch's conversation with the user's default agent: what's being typed, what's attached,
@@ -44,6 +45,14 @@ final class ChatController {
     /// A reply finished (or failed) while the notch was closed and hasn't been seen yet.
     private(set) var hasUnseenReply = false
 
+    /// Claude Code and Codex sessions started anywhere on this Mac, followed live.
+    let live = LiveSessionMonitor()
+    /// A session started outside NOTCHY finished while the notch was closed: the closed notch
+    /// shows it until the notch is opened (or a couple of minutes pass).
+    private(set) var unseenOutsideSessionID: String?
+    /// Sessions NOTCHY itself has run, which already show as its own conversations.
+    @ObservationIgnored private var ownSessionIDs: Set<String> = []
+
     private let store: AgentStore
     let library = SessionLibrary()
     /// The agent the user switched to; `nil` follows whichever agent is most active.
@@ -77,7 +86,77 @@ final class ChatController {
             .filter { FileManager.default.fileExists(atPath: $0.path) }
         // A prompt started in a new chat before NOTCHY last quit is waiting where it was left.
         restoreDraft()
+
+        live.ownSessionIDs = { [weak self] in self?.ownSessionIDs ?? [] }
+        live.applyChange = { [weak self] change in self?.changingPreview(change) ?? change() }
+        live.onSessionChange = { [weak self] session, started in self?.outsideSessionChanged(session, started: started) }
     }
+
+    // MARK: - Sessions outside NOTCHY
+
+    /// Starts or stops following sessions started outside NOTCHY, for the agents found.
+    func followOutsideSessions(_ enabled: Bool) {
+        guard enabled else { live.stop(); return }
+        var folders: [String: String] = [:]
+        for agent in store.agents where !store.hiddenIDs.contains(agent.id) {
+            if let data = agent.dataDirectory { folders[agent.id] = data }
+        }
+        live.watch(folders)
+    }
+
+    func detectedAgent(id: String) -> DetectedAgent? { store.agents.first { $0.id == id } }
+
+    private func outsideSessionChanged(_ session: LiveSession, started: Bool) {
+        if started {
+            if unseenOutsideSessionID == session.id { changingPreview { unseenOutsideSessionID = nil } }
+            return
+        }
+        changingPreview { unseenOutsideSessionID = session.id }
+        onReplyEnded?() // A tap on the trackpad; cleared at once if the notch is open.
+        let id = session.id
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(120))
+            guard let self, self.unseenOutsideSessionID == id else { return }
+            self.changingPreview { self.unseenOutsideSessionID = nil }
+        }
+    }
+
+    /// What the closed notch shows: a turn with the agent it belongs to.
+    struct ClosedPreview {
+        let turn: AgentTurn
+        let agent: DetectedAgent?
+        /// When the current step began, if known from the agent's log; otherwise the view times it.
+        let stepStarted: Date?
+        /// From a session started outside NOTCHY.
+        let isOutside: Bool
+        /// The project it works in, shown beside the logo for sessions elsewhere.
+        var project: String?
+    }
+
+    /// NOTCHY's own work first, then sessions running elsewhere, then replies not yet seen.
+    var closedPreview: ClosedPreview? {
+        if let turn = previewTurn, turn.phase.isActive {
+            return ClosedPreview(turn: turn, agent: agent, stepStarted: nil, isOutside: false)
+        }
+        if let session = live.working.first {
+            return outsidePreview(session)
+        }
+        if hasUnseenReply, let turn = previewTurn {
+            return ClosedPreview(turn: turn, agent: agent, stepStarted: nil, isOutside: false)
+        }
+        if let id = unseenOutsideSessionID, let session = live.session(id: id) {
+            return outsidePreview(session)
+        }
+        return nil
+    }
+
+    private func outsidePreview(_ session: LiveSession) -> ClosedPreview {
+        ClosedPreview(turn: session.turn, agent: detectedAgent(id: session.agentID),
+                      stepStarted: session.stepStarted, isOutside: true, project: session.projectName)
+    }
+
+    /// Everything working right now: NOTCHY's conversations and sessions elsewhere.
+    var workingCount: Int { runtime.running.count + live.working.count }
 
     // MARK: - State for the views
 
@@ -94,6 +173,12 @@ final class ChatController {
     var availableAgents: [DetectedAgent] { store.chatCapable }
 
     func isRunning(_ agent: DetectedAgent) -> Bool { store.isRunning(agent) }
+
+    /// What the agent is doing on this Mac, for the switcher: "2 sessions in Terminal", "Not running".
+    func activityLine(for agent: DetectedAgent) -> String {
+        let activity = store.activity(of: agent)
+        return [activitySummary(activity), sessionHosts(activity)].compactMap { $0 }.joined(separator: " ")
+    }
 
     /// Switches the notch to `agent` (or back to following activity when `nil`).
     func switchAgent(to agent: DetectedAgent?) {
@@ -138,11 +223,12 @@ final class ChatController {
     var isRunning: Bool { latestTurn?.phase.isActive ?? false }
 
     var canSend: Bool {
-        agent != nil && !isRunning && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        agent != nil && !isRunning
+            && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty)
     }
 
     /// Whether the closed notch should widen to show what the agent is doing.
-    var showsPreview: Bool { (previewTurn?.phase.isActive ?? false) || hasUnseenReply }
+    var showsPreview: Bool { closedPreview != nil }
 
     /// The turn the closed notch shows: one waiting for approval in any conversation first, then
     /// the current conversation's if it's working, then any other conversation that is.
@@ -213,8 +299,10 @@ final class ChatController {
     func send() {
         guard canSend, let agent, let command = agent.commandLine,
               let backend = AgentChatBackend(agentID: agent.id) else { return }
-        let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         let files = attachments.map(\.path)
+        let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Files sent on their own still need words for the agent and for the transcript.
+        let prompt = typed.isEmpty ? Self.promptForAttachments(attachments) : typed
         // Sent: the draft it came from is done with.
         drafts.save(Draft(text: "", attachments: []), for: draftKey(currentID))
         persistDrafts()
@@ -334,7 +422,10 @@ final class ChatController {
     }
 
     func notchDidOpen() {
-        changingPreview { hasUnseenReply = false }
+        changingPreview {
+            hasUnseenReply = false
+            unseenOutsideSessionID = nil
+        }
         modelMenus = [:]
         store.refreshForNotch()
     }
@@ -354,7 +445,7 @@ final class ChatController {
         } else if duplicates > 0 {
             notice = Notice(kind: .warning, text: duplicates == 1 ? "Already attached" : "Those files are already attached")
         } else if missing > 0 {
-            notice = Notice(kind: .warning, text: "Couldn't attach that: it isn't a file on this Mac")
+            notice = Notice(kind: .warning, text: "Only files and pictures can be attached")
         } else {
             notice = nil
         }
@@ -381,7 +472,101 @@ final class ChatController {
     }
 
     func removeAttachment(_ url: URL) {
-        attachments.removeAll { $0 == url }
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { attachments.removeAll { $0 == url } }
+    }
+
+    /// Files or pictures dropped on the notch. Finder files are attached as they are; pictures
+    /// with no file of their own yet (dragged from Photos, a browser or a screenshot's floating
+    /// thumbnail) are saved first. Returns whether the drop held anything that can be attached.
+    func attachDropped(from pasteboard: NSPasteboard) -> Bool {
+        if let files = Self.fileURLs(on: pasteboard) {
+            attach(files)
+            return true
+        }
+        // Promised files: the app they come from writes them once we say where.
+        if let promises = pasteboard.readObjects(forClasses: [NSFilePromiseReceiver.self]) as? [NSFilePromiseReceiver],
+           !promises.isEmpty, let folder = Self.freshAttachmentFolder() {
+            for promise in promises {
+                promise.receivePromisedFiles(atDestination: folder, options: [:], operationQueue: Self.promiseQueue) { [weak self] url, error in
+                    Task { @MainActor [weak self] in
+                        self?.attach([error == nil ? url : URL(string: "about:blank")!])
+                    }
+                }
+            }
+            return true
+        }
+        if let image = NSImage(pasteboard: pasteboard), let url = Self.savePicture(image, named: "Dropped image") {
+            attach([url])
+            return true
+        }
+        // A web link or some text: say so rather than nothing happening.
+        attach([URL(string: "about:blank")!])
+        return false
+    }
+
+    private static let promiseQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
+
+    private static func fileURLs(on pasteboard: NSPasteboard) -> [URL]? {
+        let files = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
+        return files?.isEmpty == false ? files : nil
+    }
+
+    /// ⌘V in the notch: attaches copied files, or a copied picture (a screenshot taken to the
+    /// clipboard). Returns false when there's only text, which the input pastes as usual.
+    func attachFromPasteboard(_ pasteboard: NSPasteboard = .general) -> Bool {
+        if let files = Self.fileURLs(on: pasteboard) {
+            attach(files)
+            return true
+        }
+        guard pasteboard.string(forType: .string) == nil,
+              let image = NSImage(pasteboard: pasteboard),
+              let url = Self.savePicture(image, named: "Pasted image") else { return false }
+        attach([url])
+        return true
+    }
+
+    /// The words sent with files the user attached without typing anything.
+    static func promptForAttachments(_ urls: [URL]) -> String {
+        let pictures = urls.filter { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) == true }
+        switch (urls.count, pictures.count) {
+        case (1, 1): return "Take a look at the attached image."
+        case (_, let count) where count == urls.count: return "Take a look at the attached images."
+        case (1, _): return "Take a look at the attached file."
+        default: return "Take a look at the attached files."
+        }
+    }
+
+    // MARK: Saving dropped and pasted pictures
+
+    /// Where pictures without a file of their own are kept so the agent can open them: NOTCHY's
+    /// caches folder on this Mac, one folder per picture so names never clash.
+    nonisolated private static func freshAttachmentFolder() -> URL? {
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let folder = caches.appending(path: "NOTCHY/Attachments/\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            return folder
+        } catch {
+            return nil
+        }
+    }
+
+    private static func savePicture(_ image: NSImage, named name: String) -> URL? {
+        guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
+              let png = bitmap.representation(using: .png, properties: [:]),
+              let folder = freshAttachmentFolder() else { return nil }
+        let stamp = Date.now.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).second(.twoDigits))
+        let url = folder.appending(path: "\(name) \(stamp.replacingOccurrences(of: ":", with: ".")).png")
+        do {
+            try png.write(to: url)
+            return url
+        } catch {
+            return nil
+        }
     }
 
     func chooseAttachments() {
@@ -470,6 +655,7 @@ final class ChatController {
                 persistDrafts()
             }
             conversations[index].agentSessionID = id
+            ownSessionIDs.insert(id)
         }
         let wasActive = conversations[index].turns[turnIndex].phase.isActive
         conversations[index].turns[turnIndex].apply(event)

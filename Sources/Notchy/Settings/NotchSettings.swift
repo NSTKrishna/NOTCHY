@@ -86,6 +86,14 @@ final class NotchSettings {
     var hoverSwell: Bool { didSet { save(hoverSwell, "hoverSwell") } }
     var showActivityWhileClosed: Bool { didSet { save(showActivityWhileClosed, "showActivityWhileClosed") } }
     var pageShortcuts: Bool { didSet { save(pageShortcuts, "pageShortcuts") } }
+    /// Follow Claude Code and Codex sessions started anywhere (terminal, editor, their apps).
+    var followOutsideSessions: Bool {
+        didSet {
+            save(followOutsideSessions, "followOutsideSessions")
+            onFollowOutsideSessionsChange?(followOutsideSessions)
+        }
+    }
+    @ObservationIgnored var onFollowOutsideSessionsChange: ((Bool) -> Void)?
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -110,6 +118,7 @@ final class NotchSettings {
         hoverSwell = bool("hoverSwell", true)
         showActivityWhileClosed = bool("showActivityWhileClosed", true)
         pageShortcuts = bool("pageShortcuts", true)
+        followOutsideSessions = bool("followOutsideSessions", true)
         NotchMotion.style = motionStyle
     }
 
@@ -119,6 +128,7 @@ final class NotchSettings {
         expandOnHover = true; hoverSensitivity = .balanced; display = .automatic
         matchAgentTheme = true; themePreset = "graphite"; customAccentHex = nil; proseStyle = .automatic
         motionStyle = .smooth; hoverSwell = true; showActivityWhileClosed = true; pageShortcuts = true
+        followOutsideSessions = true
     }
 
     private func save(_ value: Any?, _ key: String) {

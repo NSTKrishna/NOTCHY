@@ -28,11 +28,15 @@ Details:
 - **Model ⌄** picks the model and effort, applied from the next message. Claude Code offers its family aliases (Fable, Opus, Sonnet, Haiku). Codex lists the models in its own `models_cache.json`, and its default comes from `config.toml`.
 - **Logos** are read from software already installed: the Claude app or the Claude Code editor extension, and the Codex app. NOTCHY bundles no brand artwork; anything else falls back to a plain tile.
 - **Project folder ⌄** sets the folder the agent runs in. Recent folders are one click away. A new folder starts a new conversation.
-- **+** (or dropping files on the notch) attaches files. Their paths are added to your message.
+- **The agent logo ⌄** opens the agent picker: Automatic (follow the agent you're using) or a specific agent, each with what it's doing on this Mac ("2 sessions in VS Code", "Not running").
+- **+**, dropping files on the notch, or **⌘V** attaches files. Their paths are added to your message, and files can be sent without typing anything.
+  - Attachments sit inside the input bar: pictures as previews, other files as cards with their kind and size.
+  - Pictures with no file of their own (a screenshot's floating thumbnail, an image from a browser or Photos, a screenshot copied to the clipboard) are saved to `~/Library/Caches/NOTCHY/Attachments` first, so the agent can open them.
   - A green "“screenshot.png” attached" confirmation appears with a trackpad tap.
-  - Images show a thumbnail.
   - The notch stays open while the file picker is up, and for a moment after, so you see the result.
-  - Dragging files over the notch opens it and outlines a "Drop to attach" area.
+  - Dragging files or pictures toward the notch opens it at once (even with Expand on Hover off) and outlines a "Drop to attach" area. Drops are read straight from the drag, so files from Finder, pictures from Photos or a browser, and a screenshot's floating thumbnail all work, and a file dropped on the input is attached rather than typed in as a path.
+- **⋯** opens a card with History (⌥A), Folders (⌥B), Choose Project Folder…, Settings… and Quit.
+- **Live sessions (⌥L).** Claude Code and Codex sessions started anywhere (a terminal, VS Code, their apps), in any project, show up in the notch as they work. The closed notch shows what the busiest one is doing (with its project), taps the trackpad when one finishes, and keeps "Done" until you look. The header's live button (with a count) opens a list of everything working and what just finished; choose one to follow its steps and reply live, open its editor or folder, or continue it in the notch once it's done. Sessions are followed through the logs the agents already keep on this Mac (`~/.claude/projects`, `~/.codex/sessions`); NOTCHY only reads them, and nothing leaves the Mac. Turn it off in Settings → Notch → Follow Sessions Everywhere.
 - **Unsent prompts are kept.** Start typing, switch to New chat or another session, and the prompt (and its attachments) is waiting when you come back, even after restarting NOTCHY. History marks such sessions "Unsent draft".
 - **⌥A / ⌥B** work while the notch is open, so they don't take over "å" and "∫" elsewhere. Pressing one again goes back to the chat.
 - Follow-ups continue the agent's own session (`--resume` / `codex exec resume`), including sessions reopened from History.
@@ -128,6 +132,7 @@ NOTCHY_PIN_OPEN=1 NOTCHY_PAGE=history .build/Notchy.app/Contents/MacOS/Notchy  #
 NOTCHY_SETTINGS=appearance .build/Notchy.app/Contents/MacOS/Notchy               # open Settings on a page
 NOTCHY_DEMO_CYCLE=1 .build/Notchy.app/Contents/MacOS/Notchy                      # open/close on a loop, to record the animation
 NOTCHY_ATTACH="/a.png:/b.txt" .build/Notchy.app/Contents/MacOS/Notchy            # attach files at launch, as a drop would
+NOTCHY_PIN_OPEN=1 NOTCHY_PAGE=live .build/Notchy.app/Contents/MacOS/Notchy      # open on the Live page (or live-detail)
 ```
 
 The panel is sized once, to the largest the notch can be, and never resized: resizing a window

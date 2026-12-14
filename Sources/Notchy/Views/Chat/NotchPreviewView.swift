@@ -16,19 +16,35 @@ struct NotchPreviewView: View {
     private var chat: ChatController { model.chat }
 
     var body: some View {
-        if let turn = chat.previewTurn {
+        if let preview = chat.closedPreview {
+            let turn = preview.turn
             // Ticks once a second so a running command's time stays current.
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                let started = turn.currentStep.map { clock.start(of: $0.id, at: context.date) }
+                // A session elsewhere says in its log when the step began; NOTCHY's own are timed here.
+                let started = preview.stepStarted ?? turn.currentStep.map { clock.start(of: $0.id, at: context.date) }
                 let activity = NotchActivity.from(turn, stepStarted: started, now: context.date)
                 let color = theme.activityColor(activity.kind)
                 VStack(spacing: 0) {
                     HStack(spacing: 0) {
                         HStack(spacing: 4) {
-                            if let agent = chat.agent { AgentIcon(agent: agent, size: 16) }
-                            // Several sessions at work: say how many.
-                            if chat.runningCount > 1 {
-                                Text("\(chat.runningCount)")
+                            if let agent = preview.agent ?? chat.agent {
+                                AgentIcon(agent: agent, size: 16)
+                                    .id(agent.id)
+                                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                            }
+                            // A session elsewhere: which project it's working in.
+                            if let project = preview.project {
+                                Text(project)
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundStyle(theme.secondaryText)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                    .layoutPriority(-1)
+                                    .transition(.opacity)
+                            }
+                            // Several sessions at work, here and elsewhere: say how many.
+                            if chat.workingCount > 1 {
+                                Text("\(chat.workingCount)")
                                     .font(.system(size: 10, weight: .bold, design: .rounded))
                                     .foregroundStyle(theme.primaryText)
                                     .padding(.horizontal, 5)

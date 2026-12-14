@@ -19,7 +19,7 @@ struct NotchPageView: View {
                     switch model.page {
                     case let .history(folder): HistoryList(model: model, agent: agent, folder: folder)
                     case .folders: FolderList(model: model, agent: agent)
-                    case .chat: EmptyView()
+                    case .chat, .live, .liveSession: EmptyView()
                     }
                 }
                 .padding(.bottom, 4)
@@ -82,7 +82,7 @@ struct NotchPageView: View {
         switch model.page {
         case .history: "History"
         case .folders: "Folders"
-        case .chat: ""
+        case .chat, .live, .liveSession: ""
         }
     }
 
@@ -90,7 +90,7 @@ struct NotchPageView: View {
         switch model.page {
         case .history: "⌥A"
         case .folders: "⌥B"
-        case .chat: ""
+        case .chat, .live, .liveSession: ""
         }
     }
 }

@@ -17,6 +17,17 @@ final class NotchViewModel {
         /// The agent's past sessions, optionally only those in one folder.
         case history(folder: String?)
         case folders
+        /// Every session working now, here and elsewhere (⌥L).
+        case live
+        /// One session from the Live page, followed as it works.
+        case liveSession(String)
+
+        var isLive: Bool {
+            switch self {
+            case .live, .liveSession: true
+            default: false
+            }
+        }
     }
     var page: Page = .chat
     /// A two-finger swipe in progress: up to 1 while pulling the closed notch open, down to -1
@@ -26,7 +37,7 @@ final class NotchViewModel {
     var isDropTargeted = false
 
     /// A picker opened from the header, shown as a card inside the notch.
-    enum Dropdown: Equatable { case model, folder }
+    enum Dropdown: Equatable { case agent, model, folder, more }
     var dropdown: Dropdown?
     /// Natural height of the open picker card, measured by the view.
     var dropdownHeight: CGFloat = 0
@@ -44,6 +55,14 @@ final class NotchViewModel {
     /// The pointer is on the closed notch but it hasn't opened yet: the notch swells a little,
     /// so it answers the pointer at once.
     var isHovering = false
+    /// Natural height of the Live page's list, measured by the view: the page fits it.
+    var livePageContentHeight: CGFloat = 0
+
+    /// The Live page is as tall as its list, within the usual page height.
+    var livePageHeight: CGFloat {
+        min(max(livePageContentHeight, 132), Layout.maximumPageHeight)
+    }
+
     /// Natural height of the conversation, measured by the view.
     var transcriptHeight: CGFloat = 0
     /// Height of the area under the conversation (attachments and the input), measured by the view.
@@ -118,7 +137,7 @@ final class NotchViewModel {
     /// it will be drawn. Rounded to steps so a ticking count doesn't make the notch twitch.
     var activityWidth: CGFloat {
         let camera = geometry.closedSize.width
-        guard let turn = chat.previewTurn else { return camera + Layout.activityMinimumWing * 2 }
+        guard let turn = chat.closedPreview?.turn else { return camera + Layout.activityMinimumWing * 2 }
         let activity = NotchActivity.from(turn)
         // The right wing holds the grid and label; the left mirrors it so the camera stays centred.
         let status = 12 + 7 + Self.width(activity.label, size: 12.5, weight: .semibold)
@@ -170,8 +189,9 @@ final class NotchViewModel {
             // History and Folders share one fixed size, so moving between them (or coming back to
             // either) never shrinks the notch and grows it again.
             let pushed = min(pull, 0) * 26
+            let pageHeight = page.isLive ? livePageHeight : Layout.maximumPageHeight
             return CGSize(width: openWidth + pushed,
-                          height: (headerHeight + Layout.pageTitleHeight + Layout.maximumPageHeight
+                          height: (headerHeight + Layout.pageTitleHeight + pageHeight
                                    + Layout.bottomPadding + pushed).rounded(.up))
         }
         if isOpen {

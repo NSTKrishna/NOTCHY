@@ -32,6 +32,16 @@ final class NotchWindowController {
     /// though the pointer is elsewhere (it was over the file picker).
     private var holdOpenUntil = Date.distantPast
     private var menuIsOpen = false
+    /// Takes files dragged onto the notch; see `DropCatcherView`.
+    private let dropCatcher = DropCatcherView(frame: .zero)
+    /// The drag pasteboard's change count when the mouse went down, to tell a drag that carries
+    /// something (files, pictures) from one that moves a window or selects text.
+    private var dragChangeCount = -1
+    private var isMouseDown = false
+    /// Files or pictures are being dragged somewhere on screen.
+    private var isDraggingContent = false {
+        didSet { dropCatcher.isAcceptingDrags = isDraggingContent }
+    }
     /// ⌥A History, ⌥B Folders: registered only while the notch is open.
     private var hotKeys: HotKeys?
     /// Development aid: `NOTCHY_PIN_OPEN=1` keeps the notch open, to inspect it without hovering.
@@ -53,13 +63,22 @@ final class NotchWindowController {
         ))
         hosting.sizingOptions = [] // The controller sizes the panel; SwiftUI must not.
         panel.contentView = hosting
+        // The drop catcher lies over the SwiftUI content, transparent to clicks except mid-drag.
+        // (The hosting view must stay the content view: wrapped in another view, it stops redrawing.)
+        dropCatcher.frame = hosting.bounds
+        dropCatcher.autoresizingMask = [.width, .height]
+        hosting.addSubview(dropCatcher)
+        panel.dropTarget = dropCatcher
         dismiss = { [weak self] in self?.setOpen(false) }
+        dropCatcher.onTargetChange = { [weak self] targeted in self?.dropTargetChanged(targeted) }
+        dropCatcher.onDrop = { [weak self] pasteboard in self?.dropped(pasteboard) ?? false }
         model.onShapeChange = { [weak self] in self?.updateHitTesting() }
 
         let model = self.model
         hotKeys = HotKeys([
             (.optionA, { model.toggle(.history(folder: nil)) }),
             (.optionB, { model.toggle(.folders) }),
+            (.optionL, { model.toggle(.live) }),
         ])
 
         chat.onReplyEnded = { [weak self] in
@@ -102,15 +121,25 @@ final class NotchWindowController {
                 }
             }
         }
-        // Development aid: `NOTCHY_DROPDOWN=model|folder` opens that header picker.
+        // Development aid: `NOTCHY_DROPDOWN=agent|model|folder|more` opens that header picker.
         switch ProcessInfo.processInfo.environment["NOTCHY_DROPDOWN"] {
         case "model": Task { @MainActor [weak self] in try? await Task.sleep(for: .seconds(3)); self?.model.toggleDropdown(.model) }
         case "folder": Task { @MainActor [weak self] in try? await Task.sleep(for: .seconds(3)); self?.model.toggleDropdown(.folder) }
+        case "more": Task { @MainActor [weak self] in try? await Task.sleep(for: .seconds(3)); self?.model.toggleDropdown(.more) }
+        case "agent": Task { @MainActor [weak self] in try? await Task.sleep(for: .seconds(3)); self?.model.toggleDropdown(.agent) }
         default: break
         }
-        // Development aid: `NOTCHY_PAGE=history|folders` opens on that page.
+        // Development aid: `NOTCHY_PAGE=history|folders|live|live-detail` opens on that page.
         switch ProcessInfo.processInfo.environment["NOTCHY_PAGE"] {
         case "history": model.page = .history(folder: nil)
+        case "live": model.page = .live
+        case "live-detail":
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(2.5))
+                guard let self, let first = self.model.chat.live.sessions.first else { return }
+                self.model.page = .liveSession(first.id)
+                self.model.onShapeChange?()
+            }
         case "folders": model.page = .folders
         default: break
         }
@@ -119,10 +148,21 @@ final class NotchWindowController {
         // permission is needed for mouse events); the local one sees it over our own panel.
         // Dragged events let a file dragged onto the notch open it, to be dropped in.
         let mask: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
-        if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] _ in
-            MainActor.assumeIsolated { self?.pointerMoved() }
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] event in
+            let isDrag = event.type == .leftMouseDragged
+            MainActor.assumeIsolated {
+                if isDrag { self?.dragMoved() }
+                self?.pointerMoved()
+            }
         }) {
             eventMonitors.append(global)
+        }
+        // Where a drag starts and ends, to notice files being dragged from another app.
+        if let downs = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp], handler: { [weak self] event in
+            let isDown = event.type == .leftMouseDown
+            MainActor.assumeIsolated { self?.mouseButtonChanged(down: isDown) }
+        }) {
+            eventMonitors.append(downs)
         }
         if let local = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] event in
             MainActor.assumeIsolated { self?.pointerMoved() }
@@ -149,6 +189,22 @@ final class NotchWindowController {
             MainActor.assumeIsolated { self?.notchClicked() }
         }) {
             eventMonitors.append(clicks)
+        }
+
+        // ⌘V while typing in the notch: copied files or a copied picture become attachments; text
+        // pastes into the input as usual.
+        if let paste = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] event in
+            let isPaste = event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command
+                && event.charactersIgnoringModifiers?.lowercased() == "v"
+            let inPanel = event.windowNumber
+            let handled = isPaste && MainActor.assumeIsolated {
+                guard let self, self.model.isOpen, inPanel == self.panel.windowNumber,
+                      self.model.chat.agent != nil else { return false }
+                return self.model.chat.attachFromPasteboard()
+            }
+            return handled ? nil : event
+        }) {
+            eventMonitors.append(paste)
         }
 
         let center = NotificationCenter.default
@@ -207,6 +263,8 @@ final class NotchWindowController {
     // MARK: - Hover
 
     private func pointerMoved() {
+        // A plain move means no button is held: any drag is over, however it ended.
+        if isDraggingContent, NSEvent.pressedMouseButtons & 1 == 0 { endDrag() }
         updateHitTesting()
         var target = model.geometry.wantsOpen(pointer: NSEvent.mouseLocation, isOpen: model.isOpen,
                                               shapeSize: model.shapeSize)
@@ -295,6 +353,59 @@ final class NotchWindowController {
         let shape = model.geometry.shapeRect(model.shapeSize).insetBy(dx: -6, dy: -6)
         let interactive = model.isOpen && (shape.contains(pointer) || menuIsOpen)
         if panel.ignoresMouseEvents == interactive { panel.ignoresMouseEvents = !interactive }
+    }
+
+    // MARK: - Dragging files in
+
+    private func mouseButtonChanged(down: Bool) {
+        isMouseDown = down
+        if down {
+            dragChangeCount = NSPasteboard(name: .drag).changeCount
+        } else {
+            endDrag()
+        }
+    }
+
+    /// While the mouse is dragged anywhere on screen: once the drag carries files or pictures and
+    /// reaches the notch, the notch opens at once (no hover delay) and takes the drop.
+    private func dragMoved() {
+        guard isMouseDown else { return }
+        let pasteboard = NSPasteboard(name: .drag)
+        if !isDraggingContent, pasteboard.changeCount != dragChangeCount,
+           pasteboard.types?.contains(where: DropCatcherView.acceptedTypes.contains) == true {
+            isDraggingContent = true
+        }
+        guard isDraggingContent, model.chat.agent != nil else { return }
+        let pointer = NSEvent.mouseLocation
+        let zone = model.isOpen
+            ? model.geometry.shapeRect(model.shapeSize).insetBy(dx: -6, dy: -6)
+            : model.geometry.shapeRect(model.shapeSize).insetBy(dx: -60, dy: -30)
+        guard zone.contains(pointer) else { return }
+        if !model.isOpen {
+            setOpen(true)
+            Haptics.play(settings)
+        }
+        if model.dropdown != nil { model.closeDropdown() }
+        updateHitTesting()
+    }
+
+    private func endDrag() {
+        guard isDraggingContent else { return }
+        isDraggingContent = false
+        if model.isDropTargeted { dropTargetChanged(false) }
+        updateHitTesting()
+    }
+
+    private func dropTargetChanged(_ targeted: Bool) {
+        guard targeted != model.isDropTargeted else { return }
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) { model.isDropTargeted = targeted }
+    }
+
+    private func dropped(_ pasteboard: NSPasteboard) -> Bool {
+        defer { endDrag() }
+        guard model.chat.agent != nil else { return false }
+        model.showChat()
+        return model.chat.attachDropped(from: pasteboard)
     }
 
     // MARK: - Trackpad

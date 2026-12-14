@@ -12,6 +12,7 @@ final class HotKeys {
 
         static let optionA = Shortcut(keyCode: UInt32(kVK_ANSI_A), modifiers: UInt32(optionKey))
         static let optionB = Shortcut(keyCode: UInt32(kVK_ANSI_B), modifiers: UInt32(optionKey))
+        static let optionL = Shortcut(keyCode: UInt32(kVK_ANSI_L), modifiers: UInt32(optionKey))
     }
 
     private static var handlers: [UInt32: () -> Void] = [:]
