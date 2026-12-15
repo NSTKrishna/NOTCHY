@@ -11,19 +11,26 @@ enum NotchMotion {
     /// Opening: grows out of the camera housing with a small, lively settle.
     static var open: Animation {
         switch style {
-        case .smooth: .spring(response: 0.42, dampingFraction: 0.82)
-        case .snappy: .spring(response: 0.32, dampingFraction: 0.76)
-        case .reduced: .easeOut(duration: 0.18)
+        case .smooth: .spring(response: 0.36, dampingFraction: 0.86)
+        case .snappy: .spring(response: 0.28, dampingFraction: 0.8)
+        case .reduced: .easeOut(duration: 0.16)
         }
     }
 
-    /// Closing: tucks back into the housing without any bounce.
+    /// Closing: tucks straight back into the housing, quickly and without any bounce.
     static var close: Animation {
         switch style {
-        case .smooth: .spring(response: 0.45, dampingFraction: 1.0)
-        case .snappy: .spring(response: 0.32, dampingFraction: 1.0)
-        case .reduced: .easeIn(duration: 0.14)
+        case .smooth: .spring(response: 0.3, dampingFraction: 1.0)
+        case .snappy: .spring(response: 0.24, dampingFraction: 1.0)
+        case .reduced: .easeIn(duration: 0.12)
         }
+    }
+
+    /// The open notch's content fading in (after the shape has started to grow) or out (before
+    /// the shape has finished shrinking).
+    static func content(opening: Bool) -> Animation {
+        if style == .reduced { return .easeInOut(duration: 0.12) }
+        return opening ? .easeOut(duration: 0.24).delay(0.05) : .easeOut(duration: 0.1)
     }
 
     /// Hover, swipes and small reactions: an interactive spring that follows the pointer and

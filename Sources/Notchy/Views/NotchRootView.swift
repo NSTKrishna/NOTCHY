@@ -25,11 +25,17 @@ struct NotchRootView: View {
         ZStack(alignment: .top) {
             shape.fill(.black)
 
-            if model.isOpen {
-                NotchChatView(model: model, openSettings: openSettings, dismiss: dismiss)
-                    .frame(width: model.openWidth)
-                    .transition(.notchContent)
-            } else if model.showsPreview {
+            // The open notch's content is built once and kept, hidden while closed: opening only
+            // fades it in, instead of building the whole conversation again on every hover.
+            NotchChatView(model: model, openSettings: openSettings, dismiss: dismiss)
+                .frame(width: model.openWidth)
+                .opacity(model.isOpen ? 1 : 0)
+                .scaleEffect(model.isOpen ? 1 : 0.94, anchor: .top)
+                .allowsHitTesting(model.isOpen)
+                .accessibilityHidden(!model.isOpen)
+                .animation(NotchMotion.content(opening: model.isOpen), value: model.isOpen)
+
+            if !model.isOpen, model.showsPreview {
                 NotchPreviewView(model: model)
                     .frame(width: size.width)
                     .transition(.notchContent)
@@ -42,8 +48,6 @@ struct NotchRootView: View {
         .overlay(alignment: .top) {
             Rectangle().fill(.black).frame(height: 1).padding(.horizontal, radii.top)
         }
-        // Flatten into one layer before animating, so the clip, content and size move as one.
-        .compositingGroup()
         // The closed activity indicator springs to fit its text as the agent moves between tasks.
         .animation(NotchMotion.activity, value: model.isOpen ? 0 : (model.showsPreview ? model.activityWidth : 0))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

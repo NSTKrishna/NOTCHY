@@ -3,14 +3,37 @@ import NotchyCore
 
 /// The conversation, scrolled to the latest reply as it streams.
 struct TranscriptView: View {
+    @Environment(\.notchTheme) private var theme
     let model: NotchViewModel
     let conversation: ChatController.Conversation
+    @StateObject private var showsEarlier = ToggleState()
+
+    /// The notch is a glance: it lays out the latest few turns, not a whole long session (which
+    /// made every open and every streamed word slow). Earlier turns are one click away.
+    private static let recentTurns = 6
 
     var body: some View {
+        let turns = conversation.turns
+        let shown = showsEarlier.isOn ? turns[...] : turns.suffix(Self.recentTurns)
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
-                    ForEach(conversation.turns) { turn in
+                    if shown.count < turns.count {
+                        Button {
+                            showsEarlier.isOn = true
+                        } label: {
+                            Label("Show \(turns.count - shown.count) earlier", systemImage: "arrow.up")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(theme.secondaryText)
+                                .padding(.horizontal, 10)
+                                .frame(height: 24)
+                                .background(Capsule().fill(Color.white.opacity(0.07)))
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .frame(maxWidth: .infinity)
+                    }
+                    ForEach(shown) { turn in
                         TurnView(turn: turn,
                                  isLast: turn.id == conversation.turns.last?.id,
                                  agentName: conversation.agentName,
@@ -193,7 +216,7 @@ struct Shimmer: ViewModifier {
     func body(content: Content) -> some View {
         if active {
             content.overlay {
-                TimelineView(.animation(minimumInterval: 1 / 30)) { context in
+                TimelineView(.animation(minimumInterval: 1 / 24)) { context in
                     let t = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6
                     LinearGradient(stops: [.init(color: .clear, location: 0),
                                            .init(color: .white.opacity(0.75), location: 0.5),
@@ -220,8 +243,21 @@ struct MarkdownText: View {
     let markdown: String
     let isStreaming: Bool
 
-    var body: some View {
+    /// Finished replies parsed once: their text no longer changes, but their view is redrawn
+    /// whenever anything around it does.
+    @MainActor private static var parsed: [String: [MarkdownBlock]] = [:]
+
+    @MainActor private static func blocks(_ markdown: String, isStreaming: Bool) -> [MarkdownBlock] {
+        if isStreaming { return MarkdownBlock.parse(markdown) }
+        if let blocks = parsed[markdown] { return blocks }
         let blocks = MarkdownBlock.parse(markdown)
+        if parsed.count > 120 { parsed.removeAll(keepingCapacity: true) }
+        parsed[markdown] = blocks
+        return blocks
+    }
+
+    var body: some View {
+        let blocks = Self.blocks(markdown, isStreaming: isStreaming)
         VStack(alignment: .leading, spacing: 7) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 blockView(block, isLast: index == blocks.count - 1)
