@@ -7,7 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let approvals = ApprovalCenter()
     private lazy var runtime = SessionManager(approvals: approvals)
     private lazy var chat = ChatController(store: agents, runtime: runtime)
-    private lazy var settings = SettingsWindowController(store: agents, preferences: preferences)
+    private lazy var menuBar = MenuBarController(store: agents, preferences: preferences, chat: chat)
     private var notch: NotchWindowController?
     /// Turns SIGTERM (`kill`, logout, system shutdown) into a normal quit, so agents are stopped and
     /// pending approvals are denied instead of being left running.
@@ -21,14 +21,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         terminationSignal = source
 
         let controller = NotchWindowController(chat: chat, settings: preferences) { [weak self] in
-            self?.settings.show()
+            self?.menuBar.show()
         }
         controller.start()
         notch = controller
+        // The menu bar icon: the panel with status, switches and settings. Created now, so the
+        // icon is there from launch.
+        menuBar.openNotch = { [weak controller] in controller?.openFromMenuBar() }
+        menuBar.closeNotch = { [weak controller] in controller?.close() }
 
-        // Development aid: `NOTCHY_SETTINGS=<page>` opens Settings on that page at launch.
+        // Development aid: `NOTCHY_SETTINGS=<page>` opens the menu bar panel on that section at launch.
         if let name = ProcessInfo.processInfo.environment["NOTCHY_SETTINGS"] {
-            settings.show(page: SettingsPage(rawValue: name) ?? .general)
+            menuBar.show(page: SettingsPage(rawValue: name) ?? .general)
         }
 
         preferences.onFollowOutsideSessionsChange = { [weak self] enabled in self?.chat.followOutsideSessions(enabled) }

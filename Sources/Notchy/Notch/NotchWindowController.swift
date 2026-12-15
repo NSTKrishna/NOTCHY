@@ -334,6 +334,19 @@ final class NotchWindowController {
         pendingTarget = nil
     }
 
+    /// Opens the notch from the menu bar. It stays open a few seconds even though the pointer
+    /// is up at the menu bar icon, then follows the pointer as usual.
+    func openFromMenuBar() {
+        holdOpenUntil = .now.addingTimeInterval(4)
+        setOpen(true)
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(4.1))
+            self?.pointerMoved()
+        }
+    }
+
+    func close() { setOpen(false) }
+
     private func setOpen(_ open: Bool) {
         cancelPendingTransition()
         guard open != model.isOpen else { return }

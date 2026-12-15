@@ -220,7 +220,7 @@ private struct ThemePreview: View {
             .padding(.horizontal, 14)
             .padding(.top, 10)
             .padding(.bottom, 12)
-            .frame(width: 210)
+            .frame(width: 164)
             .background(NotchShape(topCornerRadius: 8, bottomCornerRadius: 16).fill(.black).padding(.horizontal, -8))
 
             HStack(spacing: 6) {
