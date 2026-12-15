@@ -141,12 +141,12 @@ private struct LiveList: View {
             }
 
             if !own.isEmpty {
-                SectionLabel(text: "In NOTCHY")
+                SectionLabel(text: "In Perch")
                 ForEach(own) { conversation in
                     if let turn = conversation.turns.last {
                         LiveRow(agent: chat.detectedAgent(id: conversation.agentID), agentID: conversation.agentID,
                                 title: conversation.title, turn: turn, stepStarted: nil, turnStarted: nil,
-                                project: conversation.workingDirectory.lastPathComponent, host: "NOTCHY",
+                                project: conversation.workingDirectory.lastPathComponent, host: "Perch",
                                 lastEvent: conversation.updated, settings: model.settings) {
                             chat.open(conversation)
                             model.showChat()

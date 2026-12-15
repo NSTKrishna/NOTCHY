@@ -1,4 +1,8 @@
-# NOTCHY
+# Perch
+
+<img src="Resources/Perch.png" width="128" alt="Perch: an orb perched under the notch">
+
+*Formerly NOTCHY.* Your coding agents, perched in the MacBook notch: chat with Claude Code or Codex, approve what they do, and follow every session on your Mac, without leaving the app you are in. The closed notch stays black like the hardware; open, it glows in **Aurora**: midnight with violet and teal light.
 
 The MacBook notch as a launcher. Hover over the notch and it opens. The goal is to start and
 switch between Claude Code and Codex sessions from there, without opening either app.
@@ -26,7 +30,7 @@ switch between Claude Code and Codex sessions from there, without opening either
 Details:
 - Click the input to type. While you type, the notch stays open. Click elsewhere or press Esc to put it away. Switching to another app or desktop closes it too.
 - **Model ⌄** picks the model and effort, applied from the next message. Claude Code offers its family aliases (Fable, Opus, Sonnet, Haiku). Codex lists the models in its own `models_cache.json`, and its default comes from `config.toml`.
-- **Logos** are read from software already installed: the Claude app or the Claude Code editor extension, and the Codex app. NOTCHY bundles no brand artwork; anything else falls back to a plain tile.
+- **Logos** are read from software already installed: the Claude app or the Claude Code editor extension, and the Codex app. Perch bundles no brand artwork; anything else falls back to a plain tile.
 - **Project folder ⌄** sets the folder the agent runs in. Recent folders are one click away. A new folder starts a new conversation.
 - **The agent logo ⌄** opens the agent picker: Automatic (follow the agent you're using) or a specific agent, each with what it's doing on this Mac ("2 sessions in VS Code", "Not running").
 - **+**, dropping files on the notch, or **⌘V** attaches files. Their paths are added to your message, and files can be sent without typing anything.
@@ -36,18 +40,18 @@ Details:
   - The notch stays open while the file picker is up, and for a moment after, so you see the result.
   - Dragging files or pictures toward the notch opens it at once (even with Expand on Hover off) and outlines a "Drop to attach" area. Drops are read straight from the drag, so files from Finder, pictures from Photos or a browser, and a screenshot's floating thumbnail all work, and a file dropped on the input is attached rather than typed in as a path.
 - **⋯** opens a card with History (⌥A), Folders (⌥B), Choose Project Folder…, Settings… and Quit.
-- **Menu bar.** NOTCHY lives in the menu bar as a small notch glyph (filled while an agent works). Click it for a glass panel: what the notch is following and how many sessions are working, Open Notch, one-click switches (Auto-approve, Haptics, Activity in notch, Follow everywhere), and every setting by section. There is no separate Settings window; the notch's Settings… opens this panel. With the menu bar hidden (a full-screen app), the same panel floats at the top right.
-- **Live sessions (⌥L).** Claude Code and Codex sessions started anywhere (a terminal, VS Code, their apps), in any project, show up in the notch as they work. The closed notch shows what the busiest one is doing (with its project), taps the trackpad when one finishes, and keeps "Done" until you look. The header's live button (with a count) opens a list of everything working and what just finished; choose one to follow its steps and reply live, open its editor or folder, or continue it in the notch once it's done. Sessions are followed through the logs the agents already keep on this Mac (`~/.claude/projects`, `~/.codex/sessions`); NOTCHY only reads them, and nothing leaves the Mac. Turn it off in the menu bar panel (Follow everywhere).
+- **Menu bar.** Perch lives in the menu bar as a small notch glyph (filled while an agent works). Click it for a glass panel: what the notch is following and how many sessions are working, Open Notch, one-click switches (Auto-approve, Haptics, Activity in notch, Follow everywhere), and every setting by section. There is no separate Settings window; the notch's Settings… opens this panel. With the menu bar hidden (a full-screen app), the same panel floats at the top right.
+- **Live sessions (⌥L).** Claude Code and Codex sessions started anywhere (a terminal, VS Code, their apps), in any project, show up in the notch as they work. The closed notch shows what the busiest one is doing (with its project), taps the trackpad when one finishes, and keeps "Done" until you look. The header's live button (with a count) opens a list of everything working and what just finished; choose one to follow its steps and reply live, open its editor or folder, or continue it in the notch once it's done. Sessions are followed through the logs the agents already keep on this Mac (`~/.claude/projects`, `~/.codex/sessions`); Perch only reads them, and nothing leaves the Mac. Turn it off in the menu bar panel (Follow everywhere).
 - **Auto-approve.** The ⚡ shield in the input bar (also in ⋯, on each approval card, and in the menu bar panel) lets agents run tools and edit files without asking, in sessions started from the notch. Off by default; turning it on also allows anything already waiting.
 - **Feel.** The notch opens on hover and closes as soon as the pointer leaves, with a quick, bounce-free retract. The open view is built once and kept, the transcript shows the latest turns (earlier ones one click away), and looping effects run on Core Animation, so the notch costs almost no CPU while agents work. The closed notch stays plain while agents work; the activity bar is in the menu bar panel (Activity in notch).
-- **The notch stays on your session.** Whatever session is on screen when NOTCHY quits or restarts (one you started in the notch, or opened from History) is reopened next time, with its transcript and any unsent prompt. Choose New chat and it starts on a new chat instead.
-- **Unsent prompts are kept.** Start typing, switch to New chat or another session, and the prompt (and its attachments) is waiting when you come back, even after restarting NOTCHY. History marks such sessions "Unsent draft".
+- **The notch stays on your session.** Whatever session is on screen when Perch quits or restarts (one you started in the notch, or opened from History) is reopened next time, with its transcript and any unsent prompt. Choose New chat and it starts on a new chat instead.
+- **Unsent prompts are kept.** Start typing, switch to New chat or another session, and the prompt (and its attachments) is waiting when you come back, even after restarting Perch. History marks such sessions "Unsent draft".
 - **⌥A / ⌥B** work while the notch is open, so they don't take over "å" and "∫" elsewhere. Pressing one again goes back to the chat.
 - Follow-ups continue the agent's own session (`--resume` / `codex exec resume`), including sessions reopened from History.
 - **Approvals:** when an agent needs permission (writing a file, running a command), an approval card appears above the input. It shows what the agent wants to do and why, with **Allow**, **Deny**, and **Allow for Session** where Codex offers it. ⌘↩ allows.
   - The closed notch turns amber with "Needs approval" and taps the trackpad.
   - No answer within 5 minutes means deny.
-  - Agents keep their own safety settings: Claude Code's default permission mode and deny rules, and Codex's read-only sandbox with on-request approvals. NOTCHY never widens them.
+  - Agents keep their own safety settings: Claude Code's default permission mode and deny rules, and Codex's read-only sandbox with on-request approvals. Perch never widens them.
   - Details: [docs/RUNTIME.md](docs/RUNTIME.md).
 - **Several conversations can run at once.** The History page lists them under "Running now".
 
@@ -62,13 +66,13 @@ Open from ⋯ › Settings in the notch. It's a dark sidebar window with search,
 | | Motion | Animation style (Smooth, Snappy, Reduced), swell on hover, the closed activity indicator. |
 | | Shortcuts | Turn ⌥A / ⌥B on or off; a list of every key the notch uses. |
 | Agents | Coding Agents | Which agent the notch uses, and every detected agent with a switch to hide it. |
-| NOTCHY | About | Version, source link, reset all settings, quit. |
+| Perch | About | Version, source link, reset all settings, quit. |
 
 Preferences are saved in the `dev.notchy.Notchy` defaults the moment they change, and the notch picks them up live. Haptics need a Force Touch trackpad; macOS doesn't expose intensity, so Strong is a double tap.
 
 ## Coding agents
 
-NOTCHY looks for Claude Code, Codex, Gemini CLI, Cursor, Antigravity, OpenCode, GitHub Copilot
+Perch looks for Claude Code, Codex, Gemini CLI, Cursor, Antigravity, OpenCode, GitHub Copilot
 CLI, Windsurf, Amp, Qwen Code, Factory Droid, Aider and Goose. Each one is an entry in
 [`AgentDefinition.catalog`](Sources/NotchyCore/Agents/AgentDefinition.swift).
 
@@ -81,15 +85,15 @@ There are two levels of access:
 | Checks running processes and open apps | | ✓, only while the notch is open, and when apps launch or quit |
 | Reads sessions or conversations, changes agent settings, installs hooks | | Not yet. Each will be its own opt-in. |
 
-NOTCHY makes no network requests. Your choices are saved in the `dev.notchy.Notchy` defaults.
+Perch makes no network requests. Your choices are saved in the `dev.notchy.Notchy` defaults.
 
 How it finds things:
-- **CLIs:** NOTCHY searches your login shell's PATH (read once by running `$SHELL -ilc`). It
+- **CLIs:** Perch searches your login shell's PATH (read once by running `$SHELL -ilc`). It
   adds the usual install folders (Homebrew, `~/.local/bin`, bun, volta, cargo, nvm and so on),
   because apps opened from Finder get a minimal PATH.
 - **Apps:** found by bundle ID, so an app renamed on disk is still found. The Codex app, for
   example, may be installed as `ChatGPT.app`.
-- **Sessions:** NOTCHY lists processes from the kernel, which needs no permission. A CLI started
+- **Sessions:** Perch lists processes from the kernel, which needs no permission. A CLI started
   through `node` or a wrapper counts once. A binary inside the agent's own app counts as the
   app. A CLI bundled in an editor extension is labelled with that editor ("1 session in VS Code").
 
@@ -98,14 +102,14 @@ Requires macOS 26+ and Swift 6.2. The Command Line Tools are enough; Xcode is no
 ## Run
 
 ```sh
-scripts/bundle.sh --open     # build .build/Notchy.app, quit any running copy, launch it
+scripts/bundle.sh --open     # build .build/Perch.app, quit any running copy, launch it
 scripts/test.sh              # unit tests
-scripts/make-dmg.sh          # release build packed as ~/Desktop/NOTCHY-<version>.dmg
+scripts/make-dmg.sh          # release build packed as ~/Desktop/Perch-<version>.dmg
 ```
 
-NOTCHY has no Dock icon and no menu. Open the notch and click ⚙ for Settings, or ⏻ to quit.
+Perch has no Dock icon and no menu. Open the notch and click ⚙ for Settings, or ⏻ to quit.
 
-On a Mac without a notch, or with the lid closed, NOTCHY draws its own notch at the top centre
+On a Mac without a notch, or with the lid closed, Perch draws its own notch at the top centre
 of the main display.
 
 ## How it works
@@ -131,13 +135,13 @@ of the main display.
 ### Development aids
 
 ```sh
-NOTCHY_PIN_OPEN=1 .build/Notchy.app/Contents/MacOS/Notchy           # keep the notch open
-NOTCHY_SEND="Explain this repo" .build/Notchy.app/Contents/MacOS/Notchy   # send one prompt at launch
-NOTCHY_PIN_OPEN=1 NOTCHY_PAGE=history .build/Notchy.app/Contents/MacOS/Notchy  # open on History (or folders)
-NOTCHY_SETTINGS=appearance .build/Notchy.app/Contents/MacOS/Notchy               # open the menu bar panel on a section
-NOTCHY_DEMO_CYCLE=1 .build/Notchy.app/Contents/MacOS/Notchy                      # open/close on a loop, to record the animation
-NOTCHY_ATTACH="/a.png:/b.txt" .build/Notchy.app/Contents/MacOS/Notchy            # attach files at launch, as a drop would
-NOTCHY_PIN_OPEN=1 NOTCHY_PAGE=live .build/Notchy.app/Contents/MacOS/Notchy      # open on the Live page (or live-detail)
+NOTCHY_PIN_OPEN=1 .build/Perch.app/Contents/MacOS/Perch           # keep the notch open
+NOTCHY_SEND="Explain this repo" .build/Perch.app/Contents/MacOS/Perch   # send one prompt at launch
+NOTCHY_PIN_OPEN=1 NOTCHY_PAGE=history .build/Perch.app/Contents/MacOS/Perch  # open on History (or folders)
+NOTCHY_SETTINGS=appearance .build/Perch.app/Contents/MacOS/Perch               # open the menu bar panel on a section
+NOTCHY_DEMO_CYCLE=1 .build/Perch.app/Contents/MacOS/Perch                      # open/close on a loop, to record the animation
+NOTCHY_ATTACH="/a.png:/b.txt" .build/Perch.app/Contents/MacOS/Perch            # attach files at launch, as a drop would
+NOTCHY_PIN_OPEN=1 NOTCHY_PAGE=live .build/Perch.app/Contents/MacOS/Perch      # open on the Live page (or live-detail)
 ```
 
 The panel is sized once, to the largest the notch can be, and never resized: resizing a window

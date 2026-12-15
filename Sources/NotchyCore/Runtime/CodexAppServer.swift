@@ -17,7 +17,7 @@ public struct CodexAppServerMapper {
     // MARK: Requests NOTCHY sends
 
     public static func initializeParams(version: String) -> [String: Any] {
-        ["clientInfo": ["name": "notchy", "title": "NOTCHY", "version": version]]
+        ["clientInfo": ["name": "notchy", "title": "Perch", "version": version]]
     }
 
     /// The thread's safety settings: Codex's read-only sandbox, asking (through NOTCHY) before

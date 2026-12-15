@@ -212,7 +212,7 @@ struct MoreMenuCard: View {
                 openSettings()
             }
             MenuDivider()
-            PickerRow(systemImage: "power", title: "Quit NOTCHY") { NSApp.terminate(nil) }
+            PickerRow(systemImage: "power", title: "Quit Perch") { NSApp.terminate(nil) }
         }
     }
 }

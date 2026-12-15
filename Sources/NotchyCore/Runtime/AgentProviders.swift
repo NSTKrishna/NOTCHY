@@ -320,7 +320,7 @@ public final class CodexAppServerSession: AgentProviderSession {
             } else {
                 // Decline anything else (questions, permission profiles, elicitations) explicitly,
                 // rather than leaving Codex waiting.
-                writeMessage(["id": id, "error": ["code": -32601, "message": "Not supported by NOTCHY"]])
+                writeMessage(["id": id, "error": ["code": -32601, "message": "Not supported by Perch"]])
             }
             return
         }

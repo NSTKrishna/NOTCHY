@@ -60,7 +60,7 @@ struct GeneralPage: View {
                 SettingsMenu(options: NotchSettings.DisplayChoice.allCases, selection: $settings.display) { $0.title }
             }
         }
-        SettingsFootnote(text: "Choose which screen shows the notch. Without a built-in notched display, NOTCHY draws one on the main display.")
+        SettingsFootnote(text: "Choose which screen shows the notch. Without a built-in notched display, Perch draws one on the main display.")
     }
 }
 
@@ -80,7 +80,7 @@ private struct ProfileHeader: View {
                 .overlay(Text(initials).font(.system(size: 30, weight: .semibold, design: .rounded)))
                 .frame(width: 84, height: 84)
             Text(name).font(.system(size: 17, weight: .bold))
-            Text("NOTCHY \(appVersion)").font(.system(size: 12)).foregroundStyle(SettingsStyle.secondary)
+            Text("Perch \(appVersion)").font(.system(size: 12)).foregroundStyle(SettingsStyle.secondary)
         }
         .frame(maxWidth: .infinity)
     }
@@ -345,7 +345,7 @@ struct AgentsPage: View {
                 }
             }
         }
-        SettingsFootnote(text: "For shown agents NOTCHY checks whether a session is running and reads their session logs, on this Mac only, for the History and Folders pages. It never changes an agent's settings. Claude Code declines edits it can't ask about; Codex runs read-only.")
+        SettingsFootnote(text: "For shown agents Perch checks whether a session is running and reads their session logs, on this Mac only, for the History and Folders pages. It never changes an agent's settings. Claude Code declines edits it can't ask about; Codex runs read-only.")
 
         if store.hasScanned, !store.notInstalled.isEmpty {
             SettingsSectionHeader(title: "Also supported, not found")
@@ -481,7 +481,7 @@ struct AboutPage: View {
                 .overlay(StatusOrb(size: 16, color: .white))
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.12)))
                 .frame(width: 76, height: 76)
-            Text("NOTCHY").font(.system(size: 18, weight: .bold, design: .serif))
+            Text("Perch").font(.system(size: 18, weight: .bold, design: .serif))
             Text("Version \(appVersion)").font(.system(size: 12)).foregroundStyle(SettingsStyle.secondary)
             Text("Your coding agents, in the notch.").font(.system(size: 12)).foregroundStyle(SettingsStyle.tertiary)
         }
@@ -492,7 +492,7 @@ struct AboutPage: View {
             SettingsRow(title: "Source Code", subtitle: "github.com/NSTKrishna/NOTCHY") {
                 Link("Open", destination: URL(string: "https://github.com/NSTKrishna/NOTCHY")!)
             }
-            SettingsRow(title: "Reset All Settings", subtitle: "Haptics, hover, theme and motion back to how NOTCHY ships") {
+            SettingsRow(title: "Reset All Settings", subtitle: "Haptics, hover, theme and motion back to how Perch ships") {
                 if confirmReset.isOn {
                     HStack(spacing: 8) {
                         Button("Cancel") { confirmReset.isOn = false }
@@ -506,7 +506,7 @@ struct AboutPage: View {
                     Button("Reset…") { confirmReset.isOn = true }
                 }
             }
-            SettingsRow(title: "Quit NOTCHY") {
+            SettingsRow(title: "Quit Perch") {
                 Button("Quit") { NSApp.terminate(nil) }
             }
         }

@@ -1,4 +1,4 @@
-# NOTCHY Phase 1: Unified Agent Runtime and Approval Inbox
+# Perch Phase 1: Unified Agent Runtime and Approval Inbox
 
 Audit date: 13 December 2026. CLIs on the audit machine: Claude Code 2.1.333, Codex CLI 0.171.0.
 
@@ -19,7 +19,7 @@ Audit date: 13 December 2026. CLIs on the audit machine: Claude Code 2.1.333, Co
 
 ### 1.2 Existing provider integrations
 
-- **Claude Code.** Each turn runs `claude -p --output-format stream-json --verbose --include-partial-messages [--model] [--effort] [--resume]`, with the prompt on stdin. Since 2.1.302, `-p` starts in Manual mode, so anything needing approval is **denied** and NOTCHY's runs are effectively read-only.
+- **Claude Code.** Each turn runs `claude -p --output-format stream-json --verbose --include-partial-messages [--model] [--effort] [--resume]`, with the prompt on stdin. Since 2.1.302, `-p` starts in Manual mode, so anything needing approval is **denied** and Perch's runs are effectively read-only.
 - **Codex.** Each turn runs `codex exec --json --sandbox read-only --cd <dir> [--model] [-c model_reasoning_effort=…] [resume <id>] -`. Approvals are impossible in `exec`, so the runs are read-only.
 
 ### 1.3 Reusable as-is
@@ -34,7 +34,7 @@ The `AgentTurn` reducer and step model, the Claude stream parser, the Codex `exe
   - The tool receives `{tool_name, input, tool_use_id}`.
   - Returning the text `{"behavior":"allow","updatedInput":<input>}` lets the call run. The file was written.
   - Returning `{"behavior":"deny","message":"…"}` blocks it. Claude records it in `permission_denials` and gets the message as an error tool result.
-- Per the permission docs, deny rules apply in every mode before any prompt tool is asked. So approving in NOTCHY cannot override a user's deny rule.
+- Per the permission docs, deny rules apply in every mode before any prompt tool is asked. So approving in Perch cannot override a user's deny rule.
 
 **Codex**
 - `codex app-server` (marked experimental) speaks JSON-RPC over stdio. The protocol below is taken from `codex app-server generate-json-schema` for the installed version.
@@ -58,17 +58,17 @@ The `AgentTurn` reducer and step model, the Claude stream parser, the Codex `exe
 
 ### 1.6 Security review
 
-1. **Approval transport.** The bridge socket must accept only NOTCHY's own children:
+1. **Approval transport.** The bridge socket must accept only Perch's own children:
    - Unix socket in the per-user `$TMPDIR` (a 0700 folder), mode 0600.
    - A random per-session token, in an owner-only (0600) MCP config file inside a private (0700) folder, never on a command line.
    - The token maps to one session.
 2. **No permission widening.**
-   - Claude stays in its default (Manual) mode; NOTCHY never passes `bypassPermissions`, `acceptEdits` or `dontAsk`.
-   - Codex stays in the `read-only` sandbox with `on-request` approvals; NOTCHY never uses `danger-full-access` or `never` with writes.
+   - Claude stays in its default (Manual) mode; Perch never passes `bypassPermissions`, `acceptEdits` or `dontAsk`.
+   - Codex stays in the `read-only` sandbox with `on-request` approvals; Perch never uses `danger-full-access` or `never` with writes.
    - User deny rules and the Codex sandbox still apply.
 3. **Fail closed.** No decision within the timeout, a lost connection, or the app quitting all mean **deny**.
-4. **No MCP side effects.** NOTCHY adds its approval server through `--mcp-config` for its own runs only. It doesn't pass `--strict-mcp-config`, so the user's MCP setup is unchanged, and it never edits `~/.claude/settings.json`.
-5. **Processes outliving NOTCHY.** On quit, whether from the app or from SIGTERM (`kill`, logout, shutdown), NOTCHY denies pending approvals and stops every agent's whole process tree (SIGTERM, then SIGKILL after 2 s). A hard crash or SIGKILL can still orphan a turn; a later phase can use process groups.
+4. **No MCP side effects.** Perch adds its approval server through `--mcp-config` for its own runs only. It doesn't pass `--strict-mcp-config`, so the user's MCP setup is unchanged, and it never edits `~/.claude/settings.json`.
+5. **Processes outliving Perch.** On quit, whether from the app or from SIGTERM (`kill`, logout, shutdown), Perch denies pending approvals and stops every agent's whole process tree (SIGTERM, then SIGKILL after 2 s). A hard crash or SIGKILL can still orphan a turn; a later phase can use process groups.
 6. **Existing, unchanged:**
    - The login-shell PATH probe runs the user's rc files with a 4 s timeout.
    - The prompt goes in on stdin, so it can't be read as flags.
@@ -124,7 +124,7 @@ The `AgentTurn` reducer and step model, the Claude stream parser, the Codex `exe
 
 ### Out of scope
 
-Dispatcher, Agent Race, routing, approvals for sessions NOTCHY didn't start (which would need hooks in user settings), and pause (no CLI supports it).
+Dispatcher, Agent Race, routing, approvals for sessions Perch didn't start (which would need hooks in user settings), and pause (no CLI supports it).
 
 ## 3. What was built
 
@@ -153,11 +153,11 @@ Dispatcher, Agent Race, routing, approvals for sessions NOTCHY didn't start (whi
 | 2 | Codex protocol: streaming, steps, approvals, usage limit, interruption | ✅ `ProviderTests` (mapper, plus the session against a stand-in app-server) |
 | 3 | Start, follow-up, resume, cancel; several sessions at once; live state | ✅ `SessionManager`; the History page lists "Running now"; the closed notch counts running sessions and follows whichever needs approval. |
 | 3 | Logins preserved | ✅ Official CLIs with the user's environment; no keys, no settings files touched. |
-| 4 | Claude approve writes the file, deny doesn't | ✅ `LiveAgentTests` (real Claude, NOTCHY helper binary, broker). Also done once by hand from the notch's approval card. |
+| 4 | Claude approve writes the file, deny doesn't | ✅ `LiveAgentTests` (real Claude, Perch helper binary, broker). Also done once by hand from the notch's approval card. |
 | 4 | Codex approve runs, decline doesn't | ✅ `LiveAgentTests` (real `codex app-server`) |
 | 4 | Duplicates ignored; one decision per request | ✅ queue tests; Codex session test (a second answer is ignored) |
-| 4 | Timeout denies; a dead session clears its requests; NOTCHY quitting denies | ✅ queue expiry tests; bridge tests (broker gone → deny; helper gone → withdrawn) |
-| 4 | Provider restrictions kept | ✅ Claude stays in its default mode (no `--permission-mode`, no bypass); Codex stays `read-only` with `on-request`; NOTCHY's MCP server is added for its own runs only. |
+| 4 | Timeout denies; a dead session clears its requests; Perch quitting denies | ✅ queue expiry tests; bridge tests (broker gone → deny; helper gone → withdrawn) |
+| 4 | Provider restrictions kept | ✅ Claude stays in its default mode (no `--permission-mode`, no bypass); Codex stays `read-only` with `on-request`; Perch's MCP server is added for its own runs only. |
 
 ### Running the live tests
 
@@ -170,8 +170,8 @@ NOTCHY_LIVE_AGENT_TESTS=1 NOTCHY_HELPER=$PWD/.build/debug/Notchy scripts/test.sh
 
 ### Known limits (deliberately out of scope)
 
-- **Sessions started outside NOTCHY:** approvals for them would need hooks in the user's Claude settings, so they aren't covered.
+- **Sessions started outside Perch:** approvals for them would need hooks in the user's Claude settings, so they aren't covered.
 - **Claude "Allow for session":** not offered. The prompt-tool result can carry permission updates, but that isn't verified against the docs.
 - **Codex `item/permissions/requestApproval`** (permission profiles), questions and elicitations: declined explicitly with a JSON-RPC error rather than left hanging.
-- **App-server stability:** Codex marks it experimental. If it's missing, NOTCHY falls back to read-only `codex exec`.
-- **A crash of NOTCHY itself** can still leave a running turn behind. Cancel and quit stop the whole process tree.
+- **App-server stability:** Codex marks it experimental. If it's missing, Perch falls back to read-only `codex exec`.
+- **A crash of Perch itself** can still leave a running turn behind. Cancel and quit stop the whole process tree.

@@ -31,11 +31,11 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 
         if let button = item.button {
             button.image = MenuBarIcon.image(working: false)
-            button.toolTip = "NOTCHY"
+            button.toolTip = "Perch"
             button.target = self
             button.action = #selector(clicked)
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-            button.setAccessibilityLabel("NOTCHY")
+            button.setAccessibilityLabel("Perch")
         }
 
         popover.behavior = .transient // Closes on a click anywhere else, like the system's own.
@@ -171,33 +171,34 @@ extension MenuBarController {
     }
 }
 
-/// The menu bar glyph: a screen's top edge with the notch in it, drawn as a template so it takes
-/// the menu bar's own colour. While an agent works, the notch is filled.
+/// The menu bar glyph, from Perch's logo: the notch, and under it an orb perched on a line.
+/// Drawn as a template so it takes the menu bar's own colour. While an agent works, the orb fills.
 @MainActor
 enum MenuBarIcon {
     private static var cache: [Bool: NSImage] = [:]
 
     static func image(working: Bool) -> NSImage {
         if let image = cache[working] { return image }
-        let size = NSSize(width: 18, height: 14)
+        let size = NSSize(width: 18, height: 15)
         let image = NSImage(size: size, flipped: true) { _ in
             NSColor.black.set()
-            // The screen.
-            let screen = NSBezierPath(roundedRect: NSRect(x: 1.5, y: 2, width: 15, height: 10.5), xRadius: 2.6, yRadius: 2.6)
-            screen.lineWidth = 1.4
-            screen.stroke()
-            // The notch, hanging from the top edge.
-            let notch = NSBezierPath(roundedRect: NSRect(x: 6, y: 1.3, width: 6, height: 3.4), xRadius: 1.3, yRadius: 1.3)
-            notch.fill()
+            // The notch, hanging from the top.
+            NSBezierPath(roundedRect: NSRect(x: 4.5, y: 0, width: 9, height: 3.6), xRadius: 1.6, yRadius: 1.6).fill()
+            NSBezierPath(rect: NSRect(x: 4.5, y: 0, width: 9, height: 1.8)).fill()
+            // The orb.
+            let orb = NSBezierPath(ovalIn: NSRect(x: 5.6, y: 5.1, width: 6.8, height: 6.8))
             if working {
-                // Working: the screen lights up below the notch.
-                NSBezierPath(roundedRect: NSRect(x: 4, y: 6.2, width: 10, height: 1.6), xRadius: 0.8, yRadius: 0.8).fill()
-                NSBezierPath(roundedRect: NSRect(x: 4, y: 9, width: 6.5, height: 1.6), xRadius: 0.8, yRadius: 0.8).fill()
+                orb.fill()
+            } else {
+                orb.lineWidth = 1.4
+                NSBezierPath(ovalIn: NSRect(x: 6.3, y: 5.8, width: 5.4, height: 5.4)).stroke()
             }
+            // The perch.
+            NSBezierPath(roundedRect: NSRect(x: 2, y: 12.6, width: 14, height: 1.5), xRadius: 0.75, yRadius: 0.75).fill()
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = working ? "NOTCHY, an agent is working" : "NOTCHY"
+        image.accessibilityDescription = working ? "Perch, an agent is working" : "Perch"
         cache[working] = image
         return image
     }

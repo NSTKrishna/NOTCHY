@@ -143,7 +143,7 @@ public final class ApprovalBroker: @unchecked Sendable {
             let fd = connection.fd
             guard let onRequest else {
                 send(["type": "decision", "requestID": requestID, "allow": false,
-                      "message": "NOTCHY isn't accepting approvals right now."], to: fd)
+                      "message": "Perch isn't accepting approvals right now."], to: fd)
                 return
             }
             // Exactly one reply per request, whatever the caller does.
@@ -294,7 +294,7 @@ public enum ApprovalBridgeHelper {
         case "tools/list":
             return [["jsonrpc": "2.0", "id": id ?? 0, "result": ["tools": [[
                 "name": toolName,
-                "description": "Ask the NOTCHY user to approve or deny a tool call.",
+                "description": "Ask the Perch user to approve or deny a tool call.",
                 "inputSchema": ["type": "object",
                                 "properties": ["tool_name": ["type": "string"], "input": ["type": "object"],
                                                "tool_use_id": ["type": "string"]],
@@ -305,7 +305,7 @@ public enum ApprovalBridgeHelper {
             let requestID = "\(id)"
             let arguments = (message["params"] as? [String: Any])?["arguments"] as? [String: Any] ?? [:]
             guard connected else {
-                return [toolResult(id: requestID, decision: .deny("NOTCHY isn't running, so this was denied."))]
+                return [toolResult(id: requestID, decision: .deny("Perch isn't running, so this was denied."))]
             }
             let input = arguments["input"] ?? [String: Any]()
             let inputJSON = (try? JSONSerialization.data(withJSONObject: input)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
@@ -331,7 +331,7 @@ public enum ApprovalBridgeHelper {
     static func toolResult(id: String, decision: BridgeDecisionWithInput) -> [String: Any] {
         let payload: [String: Any] = decision.allow
             ? ["behavior": "allow", "updatedInput": decision.input ?? [String: Any]()]
-            : ["behavior": "deny", "message": decision.message ?? "Denied in NOTCHY."]
+            : ["behavior": "deny", "message": decision.message ?? "Denied in Perch."]
         let text = (try? JSONSerialization.data(withJSONObject: payload)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
         return ["jsonrpc": "2.0", "id": Int(id).map { $0 as Any } ?? id, "result": ["content": [["type": "text", "text": text]]]]
     }
@@ -416,7 +416,7 @@ final class BrokerLink: @unchecked Sendable {
         // NOTCHY went away: deny whatever is still waiting, so Claude never hangs.
         let open = lock.withLock { () -> [String] in defer { inputs.removeAll() }; return Array(inputs.keys) }
         for requestID in open {
-            onDecision?(requestID, BridgeDecisionWithInput(allow: false, message: "NOTCHY quit before you decided.", input: nil))
+            onDecision?(requestID, BridgeDecisionWithInput(allow: false, message: "Perch quit before you decided.", input: nil))
         }
     }
 }

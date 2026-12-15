@@ -50,7 +50,7 @@ final class ApprovalCenter {
     }
 
     func stop() {
-        for request in queue.pending { decide(request, .deny(reason: "NOTCHY quit before you decided.")) }
+        for request in queue.pending { decide(request, .deny(reason: "Perch quit before you decided.")) }
         broker?.stop()
         try? FileManager.default.removeItem(at: configFolder)
     }
@@ -130,7 +130,7 @@ final class ApprovalCenter {
 
     private func claudeRequested(_ request: BridgeRequest, reply: @escaping @Sendable (BridgeDecision) -> Void) {
         guard let sessionKey = sessionKeysByToken[request.token] else {
-            reply(.deny("This request doesn't belong to a NOTCHY session."))
+            reply(.deny("This request doesn't belong to a Perch session."))
             return
         }
         let approval = ClaudeApprovals.describe(toolName: request.toolName, inputJSON: request.inputJSON,
@@ -173,7 +173,7 @@ final class ApprovalCenter {
             var copy = self.queue
             let expired = copy.expire(now: .now)
             for request in expired {
-                self.decide(request, .deny(reason: "No decision in NOTCHY within 5 minutes."))
+                self.decide(request, .deny(reason: "No decision in Perch within 5 minutes."))
             }
             self.scheduleExpiry()
         }

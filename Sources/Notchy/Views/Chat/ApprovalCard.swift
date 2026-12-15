@@ -71,7 +71,7 @@ struct ApprovalCard: View {
                 }
                 .help("Allow this and every later request without asking (turn off from the ⚡ button)")
                 ApprovalButton(title: "Deny", style: .quiet) {
-                    chat.decide(request, .deny(reason: "Denied in NOTCHY."))
+                    chat.decide(request, .deny(reason: "Denied in Perch."))
                 }
                 if request.allowsSessionApproval {
                     ApprovalButton(title: "Allow for Session", style: .quiet) {

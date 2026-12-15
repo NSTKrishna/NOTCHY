@@ -1,5 +1,6 @@
 #!/bin/zsh
-# Builds NOTCHY and wraps it in .build/Notchy.app (no Xcode needed: Command Line Tools suffice).
+# Builds Perch and wraps it in .build/Perch.app (no Xcode needed: Command Line Tools suffice).
+# (The Swift package and its modules keep their original name, Notchy.)
 #   scripts/bundle.sh            release build
 #   scripts/bundle.sh debug      debug build
 #   scripts/bundle.sh --open     build, then quit any running copy and launch the new one
@@ -19,20 +20,23 @@ done
 swift build -c $CONFIG --product Notchy
 BIN="$(swift build -c $CONFIG --show-bin-path)/Notchy"
 
-APP=.build/Notchy.app
-rm -rf $APP
-mkdir -p $APP/Contents/MacOS
-cp "$BIN" $APP/Contents/MacOS/Notchy
+APP=.build/Perch.app
+rm -rf $APP .build/Notchy.app
+mkdir -p $APP/Contents/MacOS $APP/Contents/Resources
+cp "$BIN" $APP/Contents/MacOS/Perch
+cp Resources/AppIcon.icns $APP/Contents/Resources/AppIcon.icns
 
 cat > $APP/Contents/Info.plist <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Notchy</string>
-  <key>CFBundleDisplayName</key><string>NOTCHY</string>
+  <key>CFBundleName</key><string>Perch</string>
+  <key>CFBundleDisplayName</key><string>Perch</string>
+  <!-- Kept from when the app was called NOTCHY, so settings, drafts and history carry over. -->
   <key>CFBundleIdentifier</key><string>dev.notchy.Notchy</string>
-  <key>CFBundleExecutable</key><string>Notchy</string>
+  <key>CFBundleExecutable</key><string>Perch</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1.0</string>
   <key>CFBundleVersion</key><string>1</string>
@@ -54,6 +58,6 @@ done
 echo "Built $APP ($CONFIG)"
 
 if (( OPEN )); then
-  pkill -x Notchy 2>/dev/null && sleep 0.5 || true
+  pkill -x Perch 2>/dev/null; pkill -x Notchy 2>/dev/null; sleep 0.5
   open $APP
 fi
