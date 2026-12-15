@@ -92,6 +92,7 @@ struct NotchChatView: View {
         VStack(spacing: 0) {
             if let conversation = chat.current, !conversation.turns.isEmpty {
                 TranscriptView(model: model, conversation: conversation)
+                    .id(conversation.id) // A different conversation starts collapsed again.
                     .frame(height: model.visibleTranscriptHeight)
                     .padding(.top, NotchViewModel.Layout.sectionSpacing - 4)
             }
@@ -100,7 +101,7 @@ struct NotchChatView: View {
                 if chat.agent == nil {
                     ChooseAgentPrompt(openSettings: openSettings)
                 } else {
-                    Composer(chat: chat, dismiss: dismiss)
+                    Composer(chat: chat, settings: model.settings, dismiss: dismiss)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -227,7 +228,7 @@ private struct Breathing: ViewModifier {
     let active: Bool
 
     func body(content: Content) -> some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !active)) { context in
+        TimelineView(.animation(minimumInterval: 1 / 20, paused: !active)) { context in
             let phase = active ? (sin(context.date.timeIntervalSinceReferenceDate * 3.2) + 1) / 2 : 1
             content
                 .opacity(active ? 0.65 + 0.35 * phase : 1)
@@ -242,12 +243,13 @@ private struct Breathing: ViewModifier {
 private struct Composer: View {
     @Environment(\.notchTheme) private var theme
     let chat: ChatController
+    let settings: NotchSettings
     let dismiss: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let request = chat.currentApprovals.first {
-                ApprovalCard(request: request, position: 1, total: chat.currentApprovals.count, chat: chat)
+                ApprovalCard(request: request, position: 1, total: chat.currentApprovals.count, chat: chat, settings: settings)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             } else if let elsewhere = chat.pendingApprovals.first {
                 OtherSessionApprovals(count: chat.pendingApprovals.count) { chat.showConversation(for: elsewhere) }
@@ -257,7 +259,7 @@ private struct Composer: View {
                     .transition(.asymmetric(insertion: .scale(scale: 0.92, anchor: .bottomLeading).combined(with: .opacity),
                                             removal: .opacity))
             }
-            InputBar(chat: chat, dismiss: dismiss)
+            InputBar(chat: chat, settings: settings, dismiss: dismiss)
         }
     }
 }
@@ -265,6 +267,7 @@ private struct Composer: View {
 private struct InputBar: View {
     @Environment(\.notchTheme) private var theme
     let chat: ChatController
+    let settings: NotchSettings
     let dismiss: () -> Void
     @FocusState private var focused: Bool
 
@@ -309,6 +312,7 @@ private struct InputBar: View {
                 .padding(.vertical, 13)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
+            AutoApproveButton(settings: settings)
             BareIconButton(systemImage: "mic", help: "Dictate") {
                 focused = true
                 DispatchQueue.main.async {
@@ -430,5 +434,39 @@ private struct DropHint: View {
                     .foregroundStyle(theme.primaryText)
             }
             .allowsHitTesting(false)
+    }
+}
+
+/// Auto-approve, in the input bar: off, agents ask before running tools; on (lit, labelled
+/// "Auto"), they don't. The same switch as in Settings and the ⋯ menu.
+private struct AutoApproveButton: View {
+    @Environment(\.notchTheme) private var theme
+    @Bindable var settings: NotchSettings
+    @StateObject private var hover = HoverState()
+
+    var body: some View {
+        let on = settings.autoApprove
+        Button {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { settings.autoApprove.toggle() }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: on ? "bolt.shield.fill" : "bolt.shield")
+                    .font(.system(size: 14, weight: .medium))
+                if on {
+                    Text("Auto")
+                        .font(.system(size: 11, weight: .semibold))
+                        .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: .leading)))
+                }
+            }
+            .foregroundStyle(on ? theme.accent : Color.white.opacity(hover.isHovering ? 0.95 : 0.6))
+            .padding(.horizontal, on ? 8 : 4)
+            .frame(height: 26)
+            .background(Capsule().fill(on ? theme.accent.opacity(0.16) : Color.clear))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover.isHovering = $0 }
+        .help(on ? "Auto-approve is on: agents run tools and edit files without asking. Click to turn it off."
+                 : "Auto-approve: let agents run tools and edit files without asking")
     }
 }

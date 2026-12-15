@@ -207,7 +207,7 @@ private struct SettingsDetail: View {
                     case .appearance: AppearancePage(settings: settings)
                     case .motion: MotionPage(settings: settings)
                     case .shortcuts: ShortcutsPage(settings: settings)
-                    case .agents: AgentsPage(store: store)
+                    case .agents: AgentsPage(store: store, settings: settings)
                     case .about: AboutPage(settings: settings)
                     }
                 }

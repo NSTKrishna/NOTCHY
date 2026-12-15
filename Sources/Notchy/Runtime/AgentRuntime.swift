@@ -86,8 +86,21 @@ final class ApprovalCenter {
         guard queue.add(request) else { return false }
         responders[request.id] = responder
         scheduleExpiry()
-        onNewRequest?(request)
+        if autoApprove() {
+            // Allowed as it arrives, once the session has heard about it.
+            Task { @MainActor [weak self] in self?.decide(request, .allow) }
+        } else {
+            onNewRequest?(request)
+        }
         return true
+    }
+
+    /// Whether requests are allowed without asking (the user's Auto-approve setting).
+    @ObservationIgnored var autoApprove: () -> Bool = { false }
+
+    /// Auto-approve was just turned on: allow what's already waiting, too.
+    func allowAllPending() {
+        for request in queue.pending { decide(request, .allow) }
     }
 
     /// The user's answer, or one made on their behalf. Delivered once; later answers are ignored.

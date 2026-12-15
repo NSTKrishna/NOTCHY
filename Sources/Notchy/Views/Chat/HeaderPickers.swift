@@ -195,6 +195,12 @@ struct MoreMenuCard: View {
                       isSelected: model.page.isLive) {
                 model.toggle(.live)
             }
+            PickerRow(systemImage: model.settings.autoApprove ? "bolt.shield.fill" : "bolt.shield",
+                      title: "Auto-approve",
+                      subtitle: model.settings.autoApprove ? "On: agents run tools without asking" : "Off: agents ask first",
+                      isSelected: model.settings.autoApprove) {
+                model.settings.autoApprove.toggle()
+            }
             MenuDivider()
             PickerRow(systemImage: "folder.badge.plus", title: "Choose Project Folder…",
                       subtitle: ExecutableSearchPath.abbreviatingHome(chat.projectFolder.path, home: NSHomeDirectory())) {

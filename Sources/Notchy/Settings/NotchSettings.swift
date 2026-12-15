@@ -94,6 +94,15 @@ final class NotchSettings {
         }
     }
     @ObservationIgnored var onFollowOutsideSessionsChange: ((Bool) -> Void)?
+    /// Agents run their tools without asking: every request from a session NOTCHY runs is
+    /// allowed as it arrives. Off unless the user turns it on.
+    var autoApprove: Bool {
+        didSet {
+            save(autoApprove, "autoApprove")
+            onAutoApproveChange?(autoApprove)
+        }
+    }
+    @ObservationIgnored var onAutoApproveChange: ((Bool) -> Void)?
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -116,9 +125,10 @@ final class NotchSettings {
         proseStyle = value("proseStyle", .automatic)
         motionStyle = value("motionStyle", .smooth)
         hoverSwell = bool("hoverSwell", true)
-        showActivityWhileClosed = bool("showActivityWhileClosed", true)
+        showActivityWhileClosed = bool("showActivityWhileClosed", false)
         pageShortcuts = bool("pageShortcuts", true)
         followOutsideSessions = bool("followOutsideSessions", true)
+        autoApprove = bool("autoApprove", false)
         NotchMotion.style = motionStyle
     }
 
@@ -127,8 +137,8 @@ final class NotchSettings {
         hapticsEnabled = true; hapticStrength = .medium; hapticOnReply = true
         expandOnHover = true; hoverSensitivity = .balanced; display = .automatic
         matchAgentTheme = true; themePreset = "graphite"; customAccentHex = nil; proseStyle = .automatic
-        motionStyle = .smooth; hoverSwell = true; showActivityWhileClosed = true; pageShortcuts = true
-        followOutsideSessions = true
+        motionStyle = .smooth; hoverSwell = true; showActivityWhileClosed = false; pageShortcuts = true
+        followOutsideSessions = true; autoApprove = false
     }
 
     private func save(_ value: Any?, _ key: String) {

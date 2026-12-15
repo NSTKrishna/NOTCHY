@@ -9,6 +9,7 @@ struct ApprovalCard: View {
     let position: Int
     let total: Int
     let chat: ChatController
+    let settings: NotchSettings
 
     private static let amber = Color(red: 1.0, green: 0.76, blue: 0.28)
 
@@ -64,6 +65,11 @@ struct ApprovalCard: View {
                     .font(.system(size: 11))
                     .foregroundStyle(theme.tertiaryText)
                 Spacer(minLength: 8)
+                ApprovalButton(title: "Auto-approve", style: .quiet) {
+                    // Allows this request and everything after it, until turned off.
+                    settings.autoApprove = true
+                }
+                .help("Allow this and every later request without asking (turn off from the ⚡ button)")
                 ApprovalButton(title: "Deny", style: .quiet) {
                     chat.decide(request, .deny(reason: "Denied in NOTCHY."))
                 }

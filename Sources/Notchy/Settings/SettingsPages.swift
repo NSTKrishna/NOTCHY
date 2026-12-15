@@ -259,7 +259,7 @@ struct MotionPage: View {
 
         SettingsSectionHeader(title: "While the agent works")
         SettingsCard {
-            SettingsRow(title: "Activity Indicator", badge: "New") {
+            SettingsRow(title: "Activity Indicator", subtitle: "Off: the closed notch stays plain while agents work") {
                 Toggle("", isOn: $settings.showActivityWhileClosed).toggleStyle(.switch).labelsHidden()
             }
             SettingsRow(title: "Follow Sessions Everywhere", subtitle: "Claude Code and Codex sessions started in a terminal, an editor or their apps", badge: "New") {
@@ -303,8 +303,18 @@ struct ShortcutsPage: View {
 
 struct AgentsPage: View {
     let store: AgentStore
+    @Bindable var settings: NotchSettings
 
     var body: some View {
+        SettingsCard {
+            SettingsRow(title: "Auto-approve",
+                        subtitle: "Agents run tools and edit files without asking, in sessions you start from the notch",
+                        badge: "New") {
+                Toggle("", isOn: $settings.autoApprove).toggleStyle(.switch).labelsHidden()
+            }
+        }
+        SettingsFootnote(text: "Off, each command, file change or tool the agent wants waits for you in the notch. On, they're allowed as they come, including anything already waiting. Sessions started elsewhere still ask in their own app.")
+
         SettingsCard {
             SettingsRow(title: "Notch Uses",
                         subtitle: "The agent with a session running now, otherwise the one you used last. Switch from the logo in the notch.") {
