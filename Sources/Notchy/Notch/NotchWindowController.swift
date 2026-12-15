@@ -16,8 +16,9 @@ final class NotchWindowController {
     /// sweeping across the top of the screen does not trigger it.
     /// How long the pointer rests before the notch opens: the user's hover sensitivity.
     private var openDelay: Duration { settings.hoverSensitivity.delay }
-    /// Grace period after the pointer leaves, so brushing past the edge does not close it.
-    private let closeDelay: Duration = .milliseconds(300)
+    /// The pointer leaving closes the notch almost at once: just long enough to ignore a
+    /// one-frame wobble across the edge (the edge itself has a little slop).
+    private let closeDelay: Duration = .milliseconds(40)
     /// How far two fingers travel down (in points) to pull the notch open, or up to close it.
     private let swipeDistance: CGFloat = 46
 
@@ -46,6 +47,9 @@ final class NotchWindowController {
     private var hotKeys: HotKeys?
     /// Development aid: `NOTCHY_PIN_OPEN=1` keeps the notch open, to inspect it without hovering.
     private let pinnedOpen = ProcessInfo.processInfo.environment["NOTCHY_PIN_OPEN"] == "1"
+    /// Development aid: `NOTCHY_DEMO_CYCLE=1` opens and closes the notch on a loop and ignores the
+    /// pointer, so the animation can be recorded wherever the mouse happens to be.
+    private let demoCycle = ProcessInfo.processInfo.environment["NOTCHY_DEMO_CYCLE"] == "1"
 
     private let settings: NotchSettings
 
@@ -113,7 +117,7 @@ final class NotchWindowController {
         if pinnedOpen { setOpen(true) }
         // Development aid: `NOTCHY_DEMO_CYCLE=1` opens and closes the notch every 1.6 s, to record
         // and inspect the animation without a pointer.
-        if ProcessInfo.processInfo.environment["NOTCHY_DEMO_CYCLE"] == "1" {
+        if demoCycle {
             Task { @MainActor [weak self] in
                 while let self {
                     try? await Task.sleep(for: .milliseconds(1600))
@@ -263,11 +267,21 @@ final class NotchWindowController {
     // MARK: - Hover
 
     private func pointerMoved() {
+        if demoCycle { return }
         // A plain move means no button is held: any drag is over, however it ended.
         if isDraggingContent, NSEvent.pressedMouseButtons & 1 == 0 { endDrag() }
-        updateHitTesting()
-        var target = model.geometry.wantsOpen(pointer: NSEvent.mouseLocation, isOpen: model.isOpen,
-                                              shapeSize: model.shapeSize)
+        let pointer = NSEvent.mouseLocation
+        // This runs for every pointer move anywhere on screen. With the notch closed and the
+        // pointer nowhere near it there is nothing to do: return before any work.
+        let nearNotch = CGRect(x: panel.frame.minX - 40, y: panel.frame.maxY - 160,
+                               width: panel.frame.width + 80, height: 200)
+        if !model.isOpen, !model.isHovering, pendingTarget == nil, !isDraggingContent, !nearNotch.contains(pointer) {
+            return
+        }
+        // Worked out once per move: the notch's size (it measures text) is used twice below.
+        let shapeSize = model.shapeSize
+        updateHitTesting(pointer: pointer, shapeSize: shapeSize)
+        var target = model.geometry.wantsOpen(pointer: pointer, isOpen: model.isOpen, shapeSize: shapeSize)
         // The closed notch swells as soon as the pointer touches it, before it opens.
         let hovering = !model.isOpen && target
         // Dragging something onto the notch always opens it, to be dropped in.
@@ -279,9 +293,9 @@ final class NotchWindowController {
             // A tap as the pointer meets the notch: immediate, physical feedback.
             if hovering { Haptics.play(settings) }
         }
-        // While the user is typing in the notch, or a menu from it is open, it stays open.
-        // So does it while NOTCHY's file picker is up, and briefly after files are attached.
-        if model.isOpen, panel.isKeyWindow || menuIsOpen || pinnedOpen || model.chat.isShowingPicker
+        // The pointer leaving closes it, even mid-typing (what was typed is kept). It stays open
+        // only while NOTCHY's own file picker or a menu is up, and briefly after files are attached.
+        if model.isOpen, menuIsOpen || pinnedOpen || model.chat.isShowingPicker
             || Date.now < holdOpenUntil { target = true }
 
         guard target != model.isOpen else {
@@ -348,9 +362,8 @@ final class NotchWindowController {
 
     /// Lets the panel take the mouse only over the open notch as drawn; everywhere else (and
     /// whenever the notch is closed) clicks and scrolls pass straight to the apps underneath.
-    private func updateHitTesting() {
-        let pointer = NSEvent.mouseLocation
-        let shape = model.geometry.shapeRect(model.shapeSize).insetBy(dx: -6, dy: -6)
+    private func updateHitTesting(pointer: CGPoint = NSEvent.mouseLocation, shapeSize: CGSize? = nil) {
+        let shape = model.geometry.shapeRect(shapeSize ?? model.shapeSize).insetBy(dx: -6, dy: -6)
         let interactive = model.isOpen && (shape.contains(pointer) || menuIsOpen)
         if panel.ignoresMouseEvents == interactive { panel.ignoresMouseEvents = !interactive }
     }

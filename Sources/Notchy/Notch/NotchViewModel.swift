@@ -150,9 +150,18 @@ final class NotchViewModel {
         return min(stepped, Layout.activityMaximumWidth)
     }
 
+    /// Text widths already measured: typesetting is slow, and the notch's size is asked for on
+    /// every pointer move and every frame of an animation.
+    private static var measured: [String: CGFloat] = [:]
+
     private static func width(_ text: String, size: CGFloat, weight: NSFont.Weight) -> CGFloat {
+        let key = "\(size)|\(weight.rawValue)|\(text)"
+        if let width = measured[key] { return width }
         let font = NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
-        return ceil((text as NSString).size(withAttributes: [.font: font]).width)
+        let width = ceil((text as NSString).size(withAttributes: [.font: font]).width)
+        if measured.count > 400 { measured.removeAll(keepingCapacity: true) }
+        measured[key] = width
+        return width
     }
 
     /// ⌥A / ⌥B and the header icons: open a page, or go back to the chat if it's already showing.

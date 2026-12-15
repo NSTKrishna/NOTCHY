@@ -120,7 +120,7 @@ struct StatusOrb: View {
     private var tint: Color { color ?? theme.accent }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !isWorking)) { context in
+        TimelineView(.animation(minimumInterval: 1 / 24, paused: !isWorking)) { context in
             let phase = isWorking ? (sin(context.date.timeIntervalSinceReferenceDate * 3.2) + 1) / 2 : 1
             Circle()
                 .fill(RadialGradient(
