@@ -10,11 +10,11 @@ struct NotchThemePreset: Identifiable {
 
 extension NotchTheme {
     static let presets: [NotchThemePreset] = [
+        NotchThemePreset(id: "aurora", name: "Aurora", theme: .aurora),
         NotchThemePreset(id: "graphite", name: "Graphite", theme: .neutral),
         NotchThemePreset(id: "claude", name: "Terracotta", theme: .claude),
         NotchThemePreset(id: "codex", name: "Indigo", theme: .codex),
         NotchThemePreset(id: "midnight", name: "Midnight", theme: .derived(from: Color(red: 0.30, green: 0.55, blue: 1.0))),
-        NotchThemePreset(id: "aurora", name: "Aurora", theme: .derived(from: Color(red: 0.18, green: 0.83, blue: 0.75))),
         NotchThemePreset(id: "forest", name: "Forest", theme: .derived(from: Color(red: 0.30, green: 0.80, blue: 0.45))),
         NotchThemePreset(id: "ember", name: "Ember", theme: .derived(from: Color(red: 1.0, green: 0.62, blue: 0.26))),
         NotchThemePreset(id: "rose", name: "Rose", theme: .derived(from: Color(red: 1.0, green: 0.42, blue: 0.60))),
@@ -22,7 +22,7 @@ extension NotchTheme {
     ]
 
     static func preset(_ id: String) -> NotchTheme {
-        presets.first { $0.id == id }?.theme ?? .neutral
+        presets.first { $0.id == id }?.theme ?? .aurora
     }
 
     /// The theme the notch should use, given the agent it talks to and the user's settings.
