@@ -2,7 +2,7 @@ import SwiftUI
 import NotchyCore
 
 /// Fills the (tightly sized, transparent) panel and draws the notch at its top centre: the camera
-/// housing when idle, a slightly wider preview while the agent works, the chat when open.
+/// housing when idle, its compact indicator (logo and loader) while an agent works, the chat when open.
 ///
 /// There is nothing behind the notch: no shadow or backdrop, just the black shape morphing.
 struct NotchRootView: View {

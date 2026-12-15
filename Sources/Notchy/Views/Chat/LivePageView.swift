@@ -419,7 +419,6 @@ private struct LiveSessionDetail: View {
                 model.showChat()
             }
             .disabled(session.isLive() || chat.isRunning)
-            .opacity(session.isLive() || chat.isRunning ? 0.4 : 1)
             .help(session.isLive() ? "Wait for it to finish where it's running, then continue it in the notch"
                                    : "Continue this session in the notch")
         }
@@ -456,6 +455,7 @@ private struct HostApp {
 
 private struct ActionPill: View {
     @Environment(\.notchTheme) private var theme
+    @Environment(\.isEnabled) private var isEnabled
     let title: String
     let systemImage: String
     var prominent = false
@@ -466,11 +466,14 @@ private struct ActionPill: View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
                 .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(prominent ? theme.onAccent : theme.primaryText.opacity(0.9))
+                .foregroundStyle(!isEnabled ? theme.tertiaryText
+                                 : prominent ? theme.onAccent : theme.primaryText.opacity(0.9))
                 .padding(.horizontal, 11)
                 .frame(height: 26)
-                .background(Capsule().fill(prominent ? theme.accent.opacity(hover.isHovering ? 1 : 0.9)
+                .background(Capsule().fill(!isEnabled ? Color.white.opacity(0.05)
+                                           : prominent ? theme.accent.opacity(hover.isHovering ? 1 : 0.9)
                                            : Color.white.opacity(hover.isHovering ? 0.14 : 0.08)))
+                .overlay(Capsule().strokeBorder(Color.white.opacity(isEnabled ? 0 : 0.06)))
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)

@@ -65,8 +65,8 @@ extension NotchTheme {
             raised: color(hue, saturation * 0.3, 0.17),
             hairline: text.opacity(0.08),
             primaryText: text.opacity(0.95),
-            secondaryText: text.opacity(0.58),
-            tertiaryText: text.opacity(0.36),
+            secondaryText: text.opacity(0.7),
+            tertiaryText: text.opacity(0.54),
             proseDesign: .default,
             activity: [
                 color(hue, saturation * 0.55, 1),

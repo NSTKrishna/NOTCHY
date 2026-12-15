@@ -47,7 +47,7 @@ struct NotchTheme: Equatable, Sendable {
     static let neutral = NotchTheme(
         accent: Color(white: 0.92), onAccent: .black,
         surface: Color(white: 0.105), raised: Color(white: 0.14), hairline: .white.opacity(0.07),
-        primaryText: .white.opacity(0.94), secondaryText: .white.opacity(0.55), tertiaryText: .white.opacity(0.36),
+        primaryText: .white.opacity(0.94), secondaryText: .white.opacity(0.7), tertiaryText: .white.opacity(0.54),
         proseDesign: .default,
         activity: [hex(0xFFC18F), hex(0xFF99A8), hex(0xC299FF), hex(0x82FF9E), hex(0xFFEB85)])
 
@@ -58,7 +58,7 @@ struct NotchTheme: Equatable, Sendable {
             accent: Color(red: 0.851, green: 0.467, blue: 0.341), onAccent: .white,
             surface: Color(red: 0.135, green: 0.118, blue: 0.104), raised: Color(red: 0.19, green: 0.165, blue: 0.145),
             hairline: cream.opacity(0.08),
-            primaryText: cream, secondaryText: cream.opacity(0.6), tertiaryText: cream.opacity(0.38),
+            primaryText: cream, secondaryText: cream.opacity(0.7), tertiaryText: cream.opacity(0.54),
             proseDesign: .serif,
             // Peach, terracotta, clay, amber, sand.
             activity: [hex(0xF4B48E), hex(0xD97757), hex(0xC9826B), hex(0xE9A25F), hex(0xEFCB93)])
@@ -71,7 +71,7 @@ struct NotchTheme: Equatable, Sendable {
             accent: Color(red: 0.47, green: 0.50, blue: 1.0), onAccent: .white,
             surface: Color(red: 0.10, green: 0.105, blue: 0.14), raised: Color(red: 0.145, green: 0.15, blue: 0.2),
             hairline: ice.opacity(0.08),
-            primaryText: ice.opacity(0.95), secondaryText: ice.opacity(0.58), tertiaryText: ice.opacity(0.36),
+            primaryText: ice.opacity(0.95), secondaryText: ice.opacity(0.7), tertiaryText: ice.opacity(0.54),
             proseDesign: .default,
             // Periwinkle, indigo, violet, sky, lavender.
             activity: [hex(0xA3ABFF), hex(0x7A80FF), hex(0xA98BFF), hex(0x6FB7FF), hex(0xC4C9FF)])
@@ -172,6 +172,7 @@ struct CircleIconButton: View {
         .buttonStyle(.plain)
         .onHover { hover.isHovering = $0 }
         .help(help)
+        .accessibilityLabel(Text(help.components(separatedBy: "  ").first ?? help))
     }
 }
 
@@ -193,6 +194,7 @@ struct BareIconButton: View {
         .buttonStyle(.plain)
         .onHover { hover.isHovering = $0 }
         .help(help)
+        .accessibilityLabel(Text(help.components(separatedBy: "  ").first ?? help))
     }
 }
 
