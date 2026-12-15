@@ -24,7 +24,9 @@ final class ChatController {
     }
 
     private(set) var conversations: [Conversation] = []
-    private(set) var currentID: UUID?
+    private(set) var currentID: UUID? {
+        didSet { if currentID != oldValue { rememberCurrentSession() } }
+    }
     var draft = ""
     private(set) var attachments: [URL] = []
     /// Unsent drafts of other conversations (and of the new chat), kept on this Mac.
@@ -63,6 +65,7 @@ final class ChatController {
     private static let folderKey = "projectFolder"
     private static let recentFoldersKey = "recentProjectFolders"
     private static let draftsKey = "drafts"
+    private static let lastSessionKey = "lastSession"
     private static let modelKey = "modelChoice"
     private static let effortKey = "effortChoice"
 
@@ -90,6 +93,43 @@ final class ChatController {
         live.ownSessionIDs = { [weak self] in self?.ownSessionIDs ?? [] }
         live.applyChange = { [weak self] change in self?.changingPreview(change) ?? change() }
         live.onSessionChange = { [weak self] session, started in self?.outsideSessionChanged(session, started: started) }
+    }
+
+    // MARK: - The session on screen, across launches
+
+    /// Notes which session is on screen, so NOTCHY reopens it after a restart instead of a blank
+    /// chat. A new chat is remembered as such: after a restart it's still a new chat.
+    private func rememberCurrentSession() {
+        guard let current, let id = current.agentSessionID else {
+            // A new chat, or a conversation the agent hasn't named yet (it is once the reply starts).
+            if currentID == nil { defaults.removeObject(forKey: Self.lastSessionKey) }
+            return
+        }
+        // Until its transcript has loaded, a reopened session keeps the title it was saved with.
+        let saved = defaults.dictionary(forKey: Self.lastSessionKey) as? [String: String]
+        let title = current.turns.first?.prompt ?? (saved?["id"] == id ? saved?["title"] : nil) ?? current.title
+        defaults.set(["id": id, "agentID": current.agentID, "title": title,
+                      "folder": current.workingDirectory.path], forKey: Self.lastSessionKey)
+    }
+
+    /// At launch: reopens the session that was on screen when NOTCHY last quit, transcript and
+    /// unsent draft included. Does nothing if the user has already moved on.
+    func restoreLastSession() async {
+        guard currentID == nil,
+              let saved = defaults.dictionary(forKey: Self.lastSessionKey) as? [String: String],
+              let id = saved["id"], let agentID = saved["agentID"],
+              let agent = store.chatCapable.first(where: { $0.id == agentID }),
+              let dataDirectory = agent.dataDirectory else { return }
+        // Find the session's log: Claude Code names it after the session, Codex ends its name with it.
+        let file = await Task.detached(priority: .userInitiated) {
+            AgentSessionLog.sessionFiles(agentID: agentID, dataDirectory: dataDirectory).first { file in
+                ((file.path as NSString).lastPathComponent as NSString).deletingPathExtension.hasSuffix(id)
+            }
+        }.value
+        guard let file, currentID == nil, draft.isEmpty else { return }
+        openSession(AgentSessionSummary(id: id, agentID: agentID, title: saved["title"] ?? "",
+                                        workingDirectory: saved["folder"], updated: file.modified, path: file.path),
+                    pickingAgent: false)
     }
 
     // MARK: - Sessions outside NOTCHY
@@ -188,10 +228,11 @@ final class ChatController {
         }
     }
 
-    /// Opens a saved session in the notch, ready to continue.
-    func openSession(_ session: AgentSessionSummary) {
+    /// Opens a saved session in the notch, ready to continue. Chosen by the user, it also makes
+    /// that agent the one the notch talks to; restored at launch, Automatic stays as it was.
+    func openSession(_ session: AgentSessionSummary, pickingAgent: Bool = true) {
         guard !isRunning, let agent = store.chatCapable.first(where: { $0.id == session.agentID }) else { return }
-        pickedAgentID = agent.id
+        if pickingAgent { pickedAgentID = agent.id }
         stashDraft()
         defer { restoreDraft() }
         if let existing = conversations.first(where: { $0.agentSessionID == session.id }) {
@@ -656,6 +697,7 @@ final class ChatController {
             }
             conversations[index].agentSessionID = id
             ownSessionIDs.insert(id)
+            if conversationID == currentID { rememberCurrentSession() }
         }
         let wasActive = conversations[index].turns[turnIndex].phase.isActive
         conversations[index].turns[turnIndex].apply(event)

@@ -32,11 +32,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         preferences.onFollowOutsideSessionsChange = { [weak self] enabled in self?.chat.followOutsideSessions(enabled) }
+        approvals.autoApprove = { [preferences] in preferences.autoApprove }
+        preferences.onAutoApproveChange = { [weak self] enabled in if enabled { self?.approvals.allowAllPending() } }
 
         Task {
             await agents.rescan()
             // Sessions started anywhere (terminal, editor, the agents' apps) show in the notch.
             chat.followOutsideSessions(preferences.followOutsideSessions)
+            // Back on the session that was on screen when NOTCHY last quit, not a blank chat.
+            await chat.restoreLastSession()
             // Development aid: `NOTCHY_SEND="…"` sends one prompt once agents are found.
             // Development aid: `NOTCHY_ATTACH="/a.png:/b.txt"` attaches files as a drop would.
             if let files = ProcessInfo.processInfo.environment["NOTCHY_ATTACH"], !files.isEmpty {
