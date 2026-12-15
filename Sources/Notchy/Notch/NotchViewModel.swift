@@ -175,34 +175,41 @@ final class NotchViewModel {
 
     /// The size the notch is drawn at right now.
     var shapeSize: CGSize {
-        if isOpen, dropdown != nil {
-            // The notch grows to fit an open picker card, never shrinking below what it showed.
-            var base = shapeSizeWithoutDropdown
-            base.height = max(base.height, (headerHeight + 6 + dropdownHeight + Layout.bottomPadding).rounded(.up))
-            return CGSize(width: base.width, height: min(base.height, maximumShapeSize.height))
-        }
-        return shapeSizeWithoutDropdown
+        guard isOpen else { return closedShapeSize }
+        // A swipe up squeezes the open notch a little before it closes.
+        let pushed = min(pull, 0) * 26
+        let open = openShapeSize
+        return CGSize(width: open.width + pushed, height: max(open.height + pushed, geometry.closedSize.height))
     }
 
-    private var shapeSizeWithoutDropdown: CGSize {
-        if isOpen, page != .chat {
+    /// The open notch's size, whether or not it is open right now. The open content is laid out
+    /// at this size and stays put while the notch opens and closes: only the outline animates,
+    /// so no frame of the animation has to lay the conversation out again.
+    var openShapeSize: CGSize {
+        var size: CGSize
+        if page != .chat {
             // History and Folders share one fixed size, so moving between them (or coming back to
             // either) never shrinks the notch and grows it again.
-            let pushed = min(pull, 0) * 26
             let pageHeight = page.isLive ? livePageHeight : Layout.maximumPageHeight
-            return CGSize(width: openWidth + pushed,
-                          height: (headerHeight + Layout.pageTitleHeight + pageHeight
-                                   + Layout.bottomPadding + pushed).rounded(.up))
-        }
-        if isOpen {
+            size = CGSize(width: openWidth,
+                          height: (headerHeight + Layout.pageTitleHeight + pageHeight + Layout.bottomPadding).rounded(.up))
+        } else {
             let transcript = visibleTranscriptHeight
             let height = headerHeight
                 + (transcript > 0 ? transcript + Layout.sectionSpacing : 4)
                 + composerHeight
                 + Layout.bottomPadding
-            let pushed = min(pull, 0) * 26 // A swipe up squeezes it a little before it closes.
-            return CGSize(width: openWidth + pushed, height: min((height + pushed).rounded(.up), maximumShapeSize.height))
+            size = CGSize(width: openWidth, height: height.rounded(.up))
         }
+        if dropdown != nil {
+            // The notch grows to fit an open picker card, never shrinking below what it showed.
+            size.height = max(size.height, (headerHeight + 6 + dropdownHeight + Layout.bottomPadding).rounded(.up))
+        }
+        size.height = min(size.height, maximumShapeSize.height)
+        return size
+    }
+
+    private var closedShapeSize: CGSize {
         var size = closedDrawSize
         if previewEnabled {
             // Same height as the closed notch: it only widens, like a compact Dynamic Island.

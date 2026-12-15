@@ -19,17 +19,20 @@ struct NotchRootView: View {
 
     var body: some View {
         let size = model.shapeSize
-        let shape = NotchShape(topCornerRadius: radii.top, bottomCornerRadius: radii.bottom)
+        let silhouette = NotchSilhouette(size: size, topCornerRadius: radii.top, bottomCornerRadius: radii.bottom)
+        let open = model.openShapeSize
+        let theme = NotchTheme.resolve(agentID: model.chat.agent?.id, settings: model.settings)
 
         ZStack(alignment: .top) {
-            shape.fill(.black)
+            silhouette.fill(.black)
 
-            // The open notch's content is built once and kept, hidden while closed: opening only
-            // fades it in, instead of building the whole conversation again on every hover.
+            // The open notch's content: built once, laid out at the open size, and kept while
+            // closed. Opening only reveals it (the outline grows over it) and fades it in as it
+            // settles down out of the camera housing; closing fades it first, quickly.
             NotchChatView(model: model, openSettings: openSettings, dismiss: dismiss)
-                .frame(width: model.openWidth)
+                .frame(width: open.width, height: open.height, alignment: .top)
                 .opacity(model.isOpen ? 1 : 0)
-                .scaleEffect(model.isOpen ? 1 : 0.94, anchor: .top)
+                .offset(y: model.isOpen || NotchMotion.isReduced ? 0 : -8)
                 .allowsHitTesting(model.isOpen)
                 .accessibilityHidden(!model.isOpen)
                 .animation(NotchMotion.content(opening: model.isOpen), value: model.isOpen)
@@ -37,23 +40,20 @@ struct NotchRootView: View {
             if !model.isOpen, model.showsPreview {
                 NotchPreviewView(model: model)
                     .frame(width: size.width)
-                    .transition(.notchContent)
+                    .transition(.notchWings)
             }
         }
-        .frame(width: size.width + radii.top * 2, height: size.height, alignment: .top)
-        .clipShape(shape)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .clipShape(silhouette)
         // Seal the top edge: anti-aliasing can leave a hairline of wallpaper between the shape and
         // the top of the screen.
         .overlay(alignment: .top) {
-            Rectangle().fill(.black).frame(height: 1).padding(.horizontal, radii.top)
+            Rectangle().fill(.black).frame(width: size.width, height: 1)
         }
-        // The closed activity indicator springs to fit its text as the agent moves between tasks.
-        .animation(NotchMotion.activity, value: model.isOpen ? 0 : (model.showsPreview ? model.activityWidth : 0))
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.colorScheme, .dark)
         // Colours and type follow the agent the notch is talking to.
-        .environment(\.notchTheme, NotchTheme.resolve(agentID: model.chat.agent?.id, settings: model.settings))
-        .tint(NotchTheme.resolve(agentID: model.chat.agent?.id, settings: model.settings).accent)
+        .environment(\.notchTheme, theme)
+        .tint(theme.accent)
         .animation(.easeInOut(duration: 0.3), value: model.chat.agent?.id)
     }
 }

@@ -49,3 +49,28 @@ struct NotchShape: Shape {
         return path
     }
 }
+
+/// The notch's outline at a given size, drawn at the top centre of whatever space it is given.
+/// Its size and corners animate together, so opening and closing change this one path and nothing
+/// else: the content inside is already laid out at the open size and is only revealed by it.
+struct NotchSilhouette: Shape {
+    var size: CGSize
+    var topCornerRadius: CGFloat
+    var bottomCornerRadius: CGFloat
+
+    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>> {
+        get { AnimatablePair(AnimatablePair(size.width, size.height), AnimatablePair(topCornerRadius, bottomCornerRadius)) }
+        set {
+            size = CGSize(width: newValue.first.first, height: newValue.first.second)
+            topCornerRadius = newValue.second.first
+            bottomCornerRadius = newValue.second.second
+        }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        // The top corners flare outward, beyond the notch's own width.
+        let frame = CGRect(x: rect.midX - size.width / 2 - topCornerRadius, y: rect.minY,
+                           width: size.width + topCornerRadius * 2, height: size.height)
+        return NotchShape(topCornerRadius: topCornerRadius, bottomCornerRadius: bottomCornerRadius).path(in: frame)
+    }
+}
