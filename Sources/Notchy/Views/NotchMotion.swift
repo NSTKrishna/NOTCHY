@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// How the notch moves. Every size change is driven by one of these springs, set explicitly by
@@ -5,8 +6,15 @@ import SwiftUI
 /// the user's Motion setting (smooth, snappy or reduced).
 @MainActor
 enum NotchMotion {
-    /// Set from `NotchSettings.motionStyle`.
-    static var style: NotchSettings.MotionStyle = .smooth
+    /// The user's Motion setting; the system's Reduce Motion overrides it.
+    static var style: NotchSettings.MotionStyle {
+        get { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .reduced : chosenStyle }
+        set { chosenStyle = newValue }
+    }
+    private static var chosenStyle: NotchSettings.MotionStyle = .smooth
+
+    /// Movement is cut back to short fades (the user's setting or the system's).
+    static var isReduced: Bool { style == .reduced }
 
     /// Opening: grows out of the camera housing with a small, lively settle.
     static var open: Animation {
@@ -68,15 +76,12 @@ enum NotchMotion {
 }
 
 extension AnyTransition {
-    /// Content arriving in the open notch grows out of the camera housing as it fades in (a scale
-    /// from the top, so it reads as coming out of the notch); leaving, it simply fades, quickly,
-    /// so the shape can close cleanly. No blur: it costs frames while the shape animates.
-    static var notchContent: AnyTransition {
+    /// The closed indicator's logo and status: the wings open first (the outline springs wider),
+    /// then what's on them fades in; leaving, they fade before the wings fold away.
+    @MainActor static var notchWings: AnyTransition {
         .asymmetric(
-            insertion: .scale(scale: 0.88, anchor: .top)
-                .combined(with: .opacity)
-                .animation(.smooth(duration: 0.35)),
-            removal: .opacity.animation(.easeOut(duration: 0.12))
+            insertion: .opacity.animation(.easeOut(duration: 0.2).delay(NotchMotion.isReduced ? 0 : 0.12)),
+            removal: .opacity.animation(.easeIn(duration: 0.1))
         )
     }
 }
