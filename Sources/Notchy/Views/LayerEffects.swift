@@ -236,3 +236,94 @@ final class ShimmerTextView: NSView {
         gradient.add(sweep, forKey: "sweep")
     }
 }
+
+// MARK: - Spinner
+
+/// A small loader for the compact closed notch: a faint ring with a bright arc turning on it.
+struct ActivitySpinner: View {
+    let color: Color
+    var size: CGFloat = 12
+
+    var body: some View {
+        SpinnerLayer(color: NSColor(color), size: size)
+            .frame(width: size, height: size)
+            .allowsHitTesting(false)
+    }
+}
+
+private struct SpinnerLayer: NSViewRepresentable {
+    let color: NSColor
+    let size: CGFloat
+
+    func makeNSView(context: Context) -> SpinnerView { SpinnerView() }
+
+    func updateNSView(_ view: SpinnerView, context: Context) {
+        view.configure(color: color, size: size)
+    }
+}
+
+final class SpinnerView: NSView {
+    private let track = CAShapeLayer()
+    private let arc = CAShapeLayer()
+    private var size: CGFloat = 0
+    private var color: NSColor?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        for ring in [track, arc] {
+            ring.fillColor = nil
+            ring.lineCap = .round
+            layer?.addSublayer(ring)
+        }
+        arc.strokeEnd = 0.28
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func configure(color: NSColor, size: CGFloat) {
+        if size != self.size {
+            self.size = size
+            let line = max(1.6, size / 6.5)
+            let bounds = CGRect(x: 0, y: 0, width: size, height: size)
+            let path = CGPath(ellipseIn: bounds.insetBy(dx: line / 2, dy: line / 2), transform: nil)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            for ring in [track, arc] {
+                ring.frame = bounds
+                ring.path = path
+                ring.lineWidth = line
+            }
+            CATransaction.commit()
+            spin()
+        }
+        guard color != self.color else { return }
+        let first = self.color == nil
+        self.color = color
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(first ? 0 : 0.4)
+        CATransaction.setDisableActions(first)
+        track.strokeColor = color.withAlphaComponent(0.22).cgColor
+        arc.strokeColor = color.cgColor
+        CATransaction.commit()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil, arc.animation(forKey: "spin") == nil { spin() }
+    }
+
+    private func spin() {
+        arc.removeAnimation(forKey: "spin")
+        let spin = CABasicAnimation(keyPath: "transform.rotation.z")
+        spin.fromValue = 0
+        spin.toValue = -2 * Double.pi // Clockwise on screen.
+        spin.duration = 0.9
+        spin.repeatCount = .infinity
+        spin.isRemovedOnCompletion = false
+        arc.add(spin, forKey: "spin")
+    }
+}

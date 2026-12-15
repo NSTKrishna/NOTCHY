@@ -93,6 +93,29 @@ public struct NotchActivity: Equatable, Sendable {
         }
     }
 
+    /// One word for the compact closed notch: "Thinking", "Running", "Done", "Needs you".
+    public var state: String { Self.state(of: kind) }
+
+    public static func state(of kind: Kind) -> String {
+        switch kind {
+        case .thinking: "Thinking"
+        case .reading: "Reading"
+        case .planning: "Planning"
+        case .writing: "Writing"
+        case .terminal: "Running"
+        case .responding: "Replying"
+        case .success: "Done"
+        case .failed: "Failed"
+        case .stopped: "Stopped"
+        case .waiting: "Needs you"
+        case .limited: "Limit"
+        }
+    }
+
+    /// Every state word, for sizing the closed notch once so it never twitches between them.
+    public static let allStates: [String] = [Kind.thinking, .reading, .planning, .writing, .terminal, .responding,
+                                             .success, .failed, .stopped, .waiting, .limited].map(state(of:))
+
     // MARK: - Text
 
     private static func replacingVerb(_ title: String, _ verb: String, with replacement: String) -> String {

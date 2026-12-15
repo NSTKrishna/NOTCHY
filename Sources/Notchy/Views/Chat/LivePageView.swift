@@ -58,11 +58,12 @@ struct LivePageView: View {
                                              detail: "Finished sessions stay here for ten minutes. Past ones are in History (⌥A).")
                         }
                     } else {
+                        // Sessions joining or leaving the list slide in and out.
                         LiveList(model: model)
+                            .animation(.spring(response: 0.36, dampingFraction: 0.86), value: chat.live.sessions.map(\.id))
                     }
                 }
                 .padding(.bottom, 6)
-                .animation(.spring(response: 0.36, dampingFraction: 0.86), value: chat.live.sessions.map(\.id))
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                     guard abs(height - model.livePageContentHeight) > 0.5 else { return }
                     withAnimation(NotchMotion.resize) { model.livePageContentHeight = height }

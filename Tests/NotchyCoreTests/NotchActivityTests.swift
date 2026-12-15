@@ -78,3 +78,24 @@ private func turn(_ events: [AgentChatEvent], prompt: String = "Fix the sign-up 
     ]))
     #expect(activity == NotchActivity(kind: .thinking, detail: "Reading main.swift", meta: "2 steps", label: "Thinking"))
 }
+
+@Suite("Compact closed-notch states")
+struct CompactStateTests {
+    @Test("Each kind of activity has one short word, and the list covers them all")
+    func words() {
+        #expect(NotchActivity.state(of: .terminal) == "Running")
+        #expect(NotchActivity.state(of: .waiting) == "Needs you")
+        #expect(NotchActivity.state(of: .success) == "Done")
+        #expect(NotchActivity.allStates.count == 11)
+        #expect(NotchActivity.allStates.allSatisfy { !$0.isEmpty && !$0.contains(" ") || $0 == "Needs you" })
+    }
+
+    @Test("A turn running a command reads as Running")
+    func fromTurn() {
+        var turn = AgentTurn(id: "t", prompt: "build")
+        turn.apply(.stepStarted(id: "s", title: "Running “swift build”", kind: .command))
+        #expect(NotchActivity.from(turn).state == "Running")
+        turn.apply(.finished(result: "ok"))
+        #expect(NotchActivity.from(turn).state == "Done")
+    }
+}

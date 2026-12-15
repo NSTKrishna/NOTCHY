@@ -47,6 +47,9 @@ final class ChatController {
     /// A reply finished (or failed) while the notch was closed and hasn't been seen yet.
     private(set) var hasUnseenReply = false
 
+    /// How long "Done" stays in the closed notch after a reply finishes.
+    static let doneShowsFor: Double = 5
+
     /// Claude Code and Codex sessions started anywhere on this Mac, followed live.
     let live = LiveSessionMonitor()
     /// A session started outside NOTCHY finished while the notch was closed: the closed notch
@@ -155,7 +158,7 @@ final class ChatController {
         onReplyEnded?() // A tap on the trackpad; cleared at once if the notch is open.
         let id = session.id
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(120))
+            try? await Task.sleep(for: .seconds(Self.doneShowsFor))
             guard let self, self.unseenOutsideSessionID == id else { return }
             self.changingPreview { self.unseenOutsideSessionID = nil }
         }
@@ -709,6 +712,12 @@ final class ChatController {
     /// Tells the closed notch there's something to see.
     private func replyEnded() {
         changingPreview { hasUnseenReply = true }
+        // "Done" shows in the closed notch for a moment, then the notch settles back.
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(Self.doneShowsFor))
+            guard let self, self.hasUnseenReply else { return }
+            self.changingPreview { self.hasUnseenReply = false }
+        }
         onReplyEnded?()
     }
 

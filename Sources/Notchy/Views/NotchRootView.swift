@@ -14,7 +14,6 @@ struct NotchRootView: View {
     /// flares and bottom corners round out like a Dynamic Island.
     private var radii: (top: CGFloat, bottom: CGFloat) {
         if model.isOpen { return (19, 24) }
-        if model.showsPreview { return (10, 20) }
         return model.isHovering || model.pull > 0 ? (8, 16) : (6, 14)
     }
 

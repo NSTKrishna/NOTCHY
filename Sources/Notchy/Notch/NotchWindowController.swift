@@ -108,7 +108,12 @@ final class NotchWindowController {
             }
         }
         // The closed preview widens and narrows with a spring of its own.
-        chat.onPreviewChange = { change in withAnimation(NotchMotion.preview, change) }
+        // The closed preview springs as it comes and goes. With the notch open, the same updates
+        // (a live session's next step, a reply finishing) apply at once: animating them made the
+        // open pages cross-fade their whole content on every update.
+        chat.onPreviewChange = { change in
+            if model.isOpen { change() } else { withAnimation(NotchMotion.preview, change) }
+        }
     }
 
     func start() {

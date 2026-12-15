@@ -125,7 +125,7 @@ final class NotchSettings {
         proseStyle = value("proseStyle", .automatic)
         motionStyle = value("motionStyle", .smooth)
         hoverSwell = bool("hoverSwell", true)
-        showActivityWhileClosed = bool("showActivityWhileClosed", false)
+        showActivityWhileClosed = bool("showActivityWhileClosed", true)
         pageShortcuts = bool("pageShortcuts", true)
         followOutsideSessions = bool("followOutsideSessions", true)
         autoApprove = bool("autoApprove", false)
@@ -137,7 +137,7 @@ final class NotchSettings {
         hapticsEnabled = true; hapticStrength = .medium; hapticOnReply = true
         expandOnHover = true; hoverSensitivity = .balanced; display = .automatic
         matchAgentTheme = true; themePreset = "graphite"; customAccentHex = nil; proseStyle = .automatic
-        motionStyle = .smooth; hoverSwell = true; showActivityWhileClosed = false; pageShortcuts = true
+        motionStyle = .smooth; hoverSwell = true; showActivityWhileClosed = true; pageShortcuts = true
         followOutsideSessions = true; autoApprove = false
     }
 

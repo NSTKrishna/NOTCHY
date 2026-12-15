@@ -259,14 +259,14 @@ struct MotionPage: View {
 
         SettingsSectionHeader(title: "While the agent works")
         SettingsCard {
-            SettingsRow(title: "Activity Indicator", subtitle: "Off: the closed notch stays plain while agents work") {
+            SettingsRow(title: "Activity Indicator", subtitle: "The agent's logo and a loader beside the camera while it works") {
                 Toggle("", isOn: $settings.showActivityWhileClosed).toggleStyle(.switch).labelsHidden()
             }
             SettingsRow(title: "Follow Sessions Everywhere", subtitle: "Claude Code and Codex sessions started in a terminal, an editor or their apps", badge: "New") {
                 Toggle("", isOn: $settings.followOutsideSessions).toggleStyle(.switch).labelsHidden()
             }
         }
-        SettingsFootnote(text: "With the notch closed, it shows what the agent is doing (reading files, running commands, writing) and stays on “Done” until you look. Sessions elsewhere are followed through the logs the agents keep on this Mac; nothing leaves it. Open them all with ⌥L.")
+        SettingsFootnote(text: "With the notch closed, the working agent's logo shows on one side of the camera and a loader with one word (Thinking, Running, Needs you) on the other, then “Done” for a moment. Sessions elsewhere are followed through the logs the agents keep on this Mac; nothing leaves it. Open them all with ⌥L.")
     }
 }
 

@@ -92,14 +92,11 @@ final class NotchViewModel {
         /// notch's rounded bottom corners, so the bar sits evenly inside the shape.
         static let bottomPadding: CGFloat = 16
         static let sectionSpacing: CGFloat = 10
-        /// The closed notch's activity indicator. Its status (pixel grid and label) sits on the
-        /// right wing beside the camera housing, the agent's logo on the left; the detail line runs
-        /// underneath. `activityHeight` is that line; the wings are as wide as the label needs.
-        static let activityHeight: CGFloat = 28
-        static let activityWingPadding: CGFloat = 14
-        static let activityMinimumWing: CGFloat = 44
-        static let activityLinePadding: CGFloat = 24
         static let activityMaximumWidth: CGFloat = 560
+        /// The compact indicator: spinner size, word size and the padding of each wing.
+        static let compactSpinner: CGFloat = 12
+        static let compactTextSize: CGFloat = 12
+        static let compactWingPadding: CGFloat = 12
         /// How much the closed notch grows under the pointer.
         static let hoverSwell = CGSize(width: 44, height: 12)
     }
@@ -136,18 +133,12 @@ final class NotchViewModel {
     /// Width of the closed notch's activity indicator: wide enough for its text, measured the way
     /// it will be drawn. Rounded to steps so a ticking count doesn't make the notch twitch.
     var activityWidth: CGFloat {
+        // Compact: the agent's logo beside the camera on one side, a loader and one word on the
+        // other. Sized for the longest word, so it holds still as the state changes.
         let camera = geometry.closedSize.width
-        guard let turn = chat.closedPreview?.turn else { return camera + Layout.activityMinimumWing * 2 }
-        let activity = NotchActivity.from(turn)
-        // The right wing holds the grid and label; the left mirrors it so the camera stays centred.
-        let status = 12 + 7 + Self.width(activity.label, size: 12.5, weight: .semibold)
-        let wing = max(Layout.activityMinimumWing, status + Layout.activityWingPadding * 2)
-        // Commands tick every second; measure against a long time so the width holds still.
-        let meta = activity.kind == .terminal ? "  88m 88s" : activity.meta.map { "  \($0)" } ?? ""
-        let line = Self.width(activity.detail + meta, size: 12.5, weight: .medium) + Layout.activityLinePadding * 2
-        let needed = max(camera + wing * 2, line)
-        let stepped = (needed / 16).rounded(.up) * 16
-        return min(stepped, Layout.activityMaximumWidth)
+        let word = NotchActivity.allStates.map { Self.width($0, size: Layout.compactTextSize, weight: .semibold) }.max() ?? 60
+        let wing = Layout.compactWingPadding * 2 + Layout.compactSpinner + 6 + word
+        return (camera + wing * 2).rounded(.up)
     }
 
     /// Text widths already measured: typesetting is slow, and the notch's size is asked for on
@@ -214,8 +205,8 @@ final class NotchViewModel {
         }
         var size = closedDrawSize
         if previewEnabled {
-            size = CGSize(width: activityWidth,
-                          height: geometry.closedSize.height + Layout.activityHeight)
+            // Same height as the closed notch: it only widens, like a compact Dynamic Island.
+            size = CGSize(width: activityWidth, height: geometry.closedSize.height)
         }
         if isHovering, settings.hoverSwell {
             // A wider notch grows a little less, so the swell reads the same at any size.

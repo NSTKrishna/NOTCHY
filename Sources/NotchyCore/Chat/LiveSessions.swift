@@ -117,6 +117,13 @@ public enum LiveSessionLog {
         var steps: [Step] = []
         var lastText: String?
         var ending = Ending.none
+        /// The reply that ended the turn, so the rest of its lines aren't taken for a new turn.
+        var endedMessageID: String?
+
+        var isEnded: Bool {
+            if case .none = ending { return false }
+            return true
+        }
 
         mutating func startTurn(id: String, prompt: String, at time: Date?) {
             hasTurn = true
@@ -126,13 +133,23 @@ public enum LiveSessionLog {
             steps = []
             lastText = nil
             ending = .none
+            endedMessageID = nil
         }
 
         /// A long turn can begin before the part of the log that was read: its later events still
         /// belong to a turn, whose prompt is the one the agent last noted.
+        ///
+        /// Work logged after a turn has ended belongs to a new turn too: the agent was set going
+        /// by something other than a typed prompt (a background task finishing, a hook), which
+        /// the log doesn't record as a prompt.
         mutating func ensureTurn(at time: Date?) {
-            guard !hasTurn else { return }
-            startTurn(id: "partial", prompt: lastPrompt ?? "", at: nil)
+            if !hasTurn {
+                startTurn(id: "partial", prompt: lastPrompt ?? "", at: nil)
+            } else if case .none = ending {
+                return
+            } else {
+                startTurn(id: "continued-\(time?.timeIntervalSince1970 ?? 0)", prompt: "", at: time)
+            }
         }
 
         mutating func startStep(id: String, title: String, kind: AgentStep.Kind, at time: Date?) {
@@ -213,8 +230,13 @@ public enum LiveSessionLog {
                     }
                 }
             case "assistant":
-                state.ensureTurn(at: time)
                 let message = object["message"] as? [String: Any] ?? [:]
+                // A reply is logged one content block per line, all with the same message id: the
+                // rest of the message that ended the turn still belongs to it.
+                let messageID = message["id"] as? String
+                if !(state.isEnded && messageID != nil && messageID == state.endedMessageID) {
+                    state.ensureTurn(at: time)
+                }
                 if object["isApiErrorMessage"] as? Bool == true {
                     let text = (message["content"] as? [[String: Any]])?.compactMap { $0["text"] as? String }.first
                     state.end(.failed(text ?? "The request failed"))
@@ -233,7 +255,10 @@ public enum LiveSessionLog {
                         break
                     }
                 }
-                if message["stop_reason"] as? String == "end_turn" { state.end(.done) }
+                if message["stop_reason"] as? String == "end_turn" {
+                    state.end(.done)
+                    if state.endedMessageID == nil { state.endedMessageID = messageID }
+                }
             case "system":
                 // Written as a turn wraps up, after its hooks ran.
                 if object["subtype"] as? String == "stop_hook_summary" { state.end(.done) }

@@ -174,3 +174,45 @@ struct LiveSessionLongTurnTests {
         #expect(session.turn.currentStep?.kind == .search)
     }
 }
+
+@Suite("Live sessions: turns without a typed prompt")
+struct LiveSessionContinuationTests {
+    private func data(_ lines: [[String: Any]]) -> Data {
+        Data(lines.map { String(data: try! JSONSerialization.data(withJSONObject: $0), encoding: .utf8)! }
+            .joined(separator: "\n").utf8)
+    }
+
+    private func assistant(_ id: String, _ time: String, _ block: [String: Any], stop: String?) -> [String: Any] {
+        var message: [String: Any] = ["id": id, "role": "assistant", "content": [block]]
+        if let stop { message["stop_reason"] = stop }
+        return ["type": "assistant", "timestamp": time, "sessionId": "s", "message": message]
+    }
+
+    @Test("A reply's later blocks stay in the turn it ended")
+    func sameMessage() throws {
+        let log = data([
+            ["type": "user", "timestamp": "2026-12-15T10:00:00.000Z", "sessionId": "s",
+             "message": ["role": "user", "content": "Hi"]],
+            assistant("m1", "2026-12-15T10:00:01.000Z", ["type": "thinking", "thinking": "…"], stop: "end_turn"),
+            assistant("m1", "2026-12-15T10:00:01.100Z", ["type": "text", "text": "Hello"], stop: "end_turn"),
+        ])
+        let session = try #require(LiveSessionLog.parse(agentID: "claude-code", tail: log, path: "/p/s.jsonl", modified: .now))
+        #expect(session.turn.phase == .done)
+        #expect(session.turn.prompt == "Hi")
+        #expect(session.turn.text == "Hello")
+    }
+
+    @Test("Work after a finished turn, with no typed prompt, is a new working turn")
+    func continued() throws {
+        let log = data([
+            ["type": "user", "timestamp": "2026-12-15T10:00:00.000Z", "sessionId": "s",
+             "message": ["role": "user", "content": "Build it"]],
+            assistant("m1", "2026-12-15T10:00:01.000Z", ["type": "text", "text": "Started in the background."], stop: "end_turn"),
+            assistant("m2", "2026-12-15T10:05:00.000Z",
+                      ["type": "tool_use", "id": "t1", "name": "Bash", "input": ["command": "cat out.txt"]], stop: "tool_use"),
+        ])
+        let session = try #require(LiveSessionLog.parse(agentID: "claude-code", tail: log, path: "/p/s.jsonl", modified: .now))
+        #expect(session.isWorking)
+        #expect(session.turn.currentStep?.kind == .command)
+    }
+}
