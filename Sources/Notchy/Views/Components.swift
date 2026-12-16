@@ -4,14 +4,10 @@ import UniformTypeIdentifiers
 import ImageIO
 import NotchyCore
 
-/// Perch's colours and type. The closed notch stays black (it has to blend with the camera
-/// housing); open, a theme can give the notch a coloured body and light, and its surfaces, text
-/// and accents follow it.
+/// The notch's colours and type, following the agent it talks to. The notch itself stays black
+/// (it has to blend with the camera housing); surfaces, text and accents take the agent's feel.
 struct NotchTheme: Equatable, Sendable {
     var accent: Color
-    /// Where the accent runs to, for gradient fills (the send button, the input's edge).
-    /// The same as `accent` for a flat theme.
-    var accentEnd: Color? = nil
     /// Text and symbols drawn on the accent colour.
     var onAccent: Color
     var surface: Color
@@ -25,16 +21,6 @@ struct NotchTheme: Equatable, Sendable {
     /// Glow colours for the activity indicator, all within the agent's palette:
     /// thinking, reading, planning, writing, terminal.
     var activity: [Color] = []
-    /// The open notch's body below the camera band. Black for a flat theme.
-    var body: Color = .black
-    /// Light washing the open notch's body (and the menu bar panel), as soft glows. None for a
-    /// flat theme.
-    var glow: [Color] = []
-
-    /// The accent as a fill: a gradient where the theme has one.
-    var accentFill: LinearGradient {
-        LinearGradient(colors: [accent, accentEnd ?? accent], startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
 
     /// The indicator's colour for what the agent is doing.
     func activityColor(_ kind: NotchActivity.Kind) -> Color {
@@ -56,22 +42,6 @@ struct NotchTheme: Equatable, Sendable {
         Color(red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255,
               blue: Double(value & 0xFF) / 255)
     }
-
-    /// Perch's own world: a midnight body with violet, orchid and teal light, like the northern
-    /// lights over the screen's edge. Text is lavender-white, checked for contrast on its surfaces.
-    static let aurora: NotchTheme = {
-        let violet = hex(0x8B78FF), teal = hex(0x2ED8C8)
-        return NotchTheme(
-            accent: violet, accentEnd: teal, onAccent: .white,
-            surface: hex(0x1A2152).opacity(0.78), raised: hex(0x262E6B).opacity(0.85),
-            hairline: hex(0xA8B4FF).opacity(0.16),
-            primaryText: hex(0xEEF1FF), secondaryText: hex(0xB9C1EE), tertiaryText: hex(0x8D96CC),
-            proseDesign: .default,
-            // Thinking violet, reading sky, planning orchid, writing teal, running amber.
-            activity: [hex(0xA593FF), hex(0x6FC3FF), hex(0xD38BFF), hex(0x3EE6C8), hex(0xFFC777)],
-            body: hex(0x0B1026),
-            glow: [hex(0x7C5CFF), hex(0xC86BFF), hex(0x22D3C5)])
-    }()
 
     /// Near-black surfaces with soft white text, as in a dark Dynamic Island.
     static let neutral = NotchTheme(
@@ -117,7 +87,7 @@ struct NotchTheme: Equatable, Sendable {
 }
 
 private struct NotchThemeKey: EnvironmentKey {
-    static let defaultValue = NotchTheme.aurora
+    static let defaultValue = NotchTheme.neutral
 }
 
 extension EnvironmentValues {

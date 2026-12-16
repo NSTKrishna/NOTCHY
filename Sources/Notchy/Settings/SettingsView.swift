@@ -93,8 +93,6 @@ struct MenuBarPanel: View {
             PanelFooter()
         }
         .frame(width: Self.size.width, height: Self.size.height)
-        .background(PanelAurora(theme: NotchTheme.resolve(agentID: chat.agent?.id, settings: settings)))
-        .environment(\.notchTheme, NotchTheme.resolve(agentID: chat.agent?.id, settings: settings))
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
     }
@@ -104,7 +102,6 @@ struct MenuBarPanel: View {
 
 /// The app's mark, the agent the notch follows and what's working, and the way into the notch.
 private struct PanelHeader: View {
-    @Environment(\.notchTheme) private var theme
     let store: AgentStore
     let chat: ChatController
     let openNotch: () -> Void
@@ -121,7 +118,7 @@ private struct PanelHeader: View {
                     .overlay(Image(nsImage: MenuBarIcon.image(working: false)).renderingMode(.template))
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text("Perch")
+                Text("NOTCHY")
                     .font(.system(size: 14, weight: .bold))
                     .tracking(0.4)
                 HStack(spacing: 6) {
@@ -141,8 +138,8 @@ private struct PanelHeader: View {
                     .font(.system(size: 12.5, weight: .semibold))
                     .padding(.horizontal, 14)
                     .frame(height: 30)
-                    .background(Capsule().fill(theme.accentFill))
-                    .foregroundStyle(theme.onAccent)
+                    .background(Capsule().fill(.white.opacity(0.92)))
+                    .foregroundStyle(.black)
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
@@ -185,7 +182,6 @@ private struct QuickSwitches: View {
 }
 
 private struct QuickSwitch: View {
-    @Environment(\.notchTheme) private var theme
     let title: String
     let systemImage: String
     let onImage: String
@@ -201,7 +197,7 @@ private struct QuickSwitch: View {
                     .symbolRenderingMode(.hierarchical)
                     .font(.system(size: 13, weight: .medium))
                     .frame(width: 26, height: 26)
-                    .background(Circle().fill(isOn ? AnyShapeStyle(theme.accentFill) : AnyShapeStyle(Color.white.opacity(0.1))))
+                    .background(Circle().fill(isOn ? Color.accentColor : .white.opacity(0.1)))
                     .foregroundStyle(isOn ? .white : .white.opacity(0.75))
                 VStack(alignment: .leading, spacing: 0) {
                     Text(title)
@@ -273,7 +269,7 @@ private struct PanelFooter: View {
                 .font(.system(size: 11))
                 .foregroundStyle(SettingsStyle.tertiary)
             Spacer()
-            Button("Quit Perch") { NSApp.terminate(nil) }
+            Button("Quit NOTCHY") { NSApp.terminate(nil) }
                 .buttonStyle(.plain)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(SettingsStyle.secondary)
@@ -282,40 +278,5 @@ private struct PanelFooter: View {
         .padding(.horizontal, 18)
         .frame(height: 38)
         .overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.08)).frame(height: 1) }
-    }
-}
-
-/// The theme's light under the panel's glass: the same glows as the open notch, softer.
-private struct PanelAurora: View {
-    let theme: NotchTheme
-
-    var body: some View {
-        if theme.glow.isEmpty {
-            Color.clear
-        } else {
-            // A midnight base, so the panel reads the same over a white page as over a dark one,
-            // then the light.
-            ZStack {
-            theme.body.opacity(0.72)
-            GeometryReader { proxy in
-                let w = proxy.size.width, h = proxy.size.height
-                ZStack {
-                    glow(theme.glow[0], at: CGPoint(x: w * 0.1, y: h * 0.06), radius: w * 0.62, strength: 0.42)
-                    glow(theme.glow[1 % theme.glow.count], at: CGPoint(x: w * 0.95, y: h * 0.18), radius: w * 0.45, strength: 0.26)
-                    glow(theme.glow[2 % theme.glow.count], at: CGPoint(x: w * 0.8, y: h * 0.98), radius: w * 0.7, strength: 0.3)
-                }
-            }
-            }
-            .drawingGroup()
-            .allowsHitTesting(false)
-        }
-    }
-
-    private func glow(_ color: Color, at center: CGPoint, radius: CGFloat, strength: Double) -> some View {
-        Circle()
-            .fill(RadialGradient(colors: [color.opacity(strength), color.opacity(0)], center: .center,
-                                 startRadius: 0, endRadius: radius))
-            .frame(width: radius * 2, height: radius * 2)
-            .position(center)
     }
 }

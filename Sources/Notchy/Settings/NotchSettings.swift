@@ -119,16 +119,8 @@ final class NotchSettings {
         expandOnHover = bool("expandOnHover", true)
         hoverSensitivity = value("hoverSensitivity", .balanced)
         display = value("display", .automatic)
-        // Perch's look is Aurora. Settings from before the change (NOTCHY's black and white, or
-        // per agent) move to it once; any theme picked after that is kept.
-        if defaults.string(forKey: "colorWorld") != "aurora" {
-            defaults.set(false, forKey: "matchAgentTheme")
-            defaults.set("aurora", forKey: "themePreset")
-            defaults.removeObject(forKey: "customAccentHex")
-            defaults.set("aurora", forKey: "colorWorld")
-        }
-        matchAgentTheme = bool("matchAgentTheme", false)
-        themePreset = defaults.string(forKey: "themePreset") ?? "aurora"
+        matchAgentTheme = bool("matchAgentTheme", true)
+        themePreset = defaults.string(forKey: "themePreset") ?? "graphite"
         customAccentHex = defaults.string(forKey: "customAccentHex")
         proseStyle = value("proseStyle", .automatic)
         motionStyle = value("motionStyle", .smooth)
@@ -144,7 +136,7 @@ final class NotchSettings {
     func resetToDefaults() {
         hapticsEnabled = true; hapticStrength = .medium; hapticOnReply = true
         expandOnHover = true; hoverSensitivity = .balanced; display = .automatic
-        matchAgentTheme = false; themePreset = "aurora"; customAccentHex = nil; proseStyle = .automatic
+        matchAgentTheme = true; themePreset = "graphite"; customAccentHex = nil; proseStyle = .automatic
         motionStyle = .smooth; hoverSwell = true; showActivityWhileClosed = true; pageShortcuts = true
         followOutsideSessions = true; autoApprove = false
     }

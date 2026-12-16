@@ -26,16 +26,6 @@ struct NotchRootView: View {
         ZStack(alignment: .top) {
             silhouette.fill(.black)
 
-            // Open, the notch takes the theme's colour below the camera band, with its light.
-            if theme.hasBody {
-                NotchBody(theme: theme, headerHeight: model.headerHeight, size: open)
-                    .frame(width: open.width + 48, height: open.height, alignment: .top)
-                    .opacity(model.isOpen ? 1 : 0)
-                    .animation(NotchMotion.content(opening: model.isOpen), value: model.isOpen)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-
             // The open notch's content: built once, laid out at the open size, and kept while
             // closed. Opening only reveals it (the outline grows over it) and fades it in as it
             // settles down out of the camera housing; closing fades it first, quickly.
@@ -66,65 +56,4 @@ struct NotchRootView: View {
         .tint(theme.accent)
         .animation(.easeInOut(duration: 0.3), value: model.chat.agent?.id)
     }
-}
-
-/// The open notch's body: black across the camera band, so it still meets the hardware, then the
-/// theme's colour with its light as soft glows. Drawn once and composited (it never changes while
-/// the notch opens or closes; only its opacity and the outline over it do).
-struct NotchBody: View {
-    let theme: NotchTheme
-    let headerHeight: CGFloat
-    let size: CGSize
-
-    var body: some View {
-        let band = min(0.4, (headerHeight + 6) / max(size.height, 1))
-        ZStack {
-            LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: band),
-                                   .init(color: theme.body, location: min(1, band + 0.22)),
-                                   .init(color: theme.body, location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-            GeometryReader { proxy in
-                let w = proxy.size.width, h = proxy.size.height
-                ZStack {
-                    ForEach(Array(glows(width: w, height: h).enumerated()), id: \.offset) { _, glow in
-                        Ellipse()
-                            .fill(RadialGradient(colors: [glow.color.opacity(glow.strength), glow.color.opacity(0)],
-                                                 center: .center, startRadius: 0, endRadius: glow.radius))
-                            .frame(width: glow.radius * 2.2, height: glow.radius * 1.4)
-                            .position(glow.center)
-                    }
-                }
-                // The light never reaches the camera band.
-                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .clear, location: band),
-                                             .init(color: .black, location: min(1, band + 0.18)), .init(color: .black, location: 1)],
-                                     startPoint: .top, endPoint: .bottom))
-            }
-        }
-        .drawingGroup()
-    }
-
-    private struct Glow {
-        let color: Color
-        let center: CGPoint
-        let radius: CGFloat
-        let strength: Double
-    }
-
-    /// Violet high on the left, orchid high on the right, teal low on the right.
-    private func glows(width w: CGFloat, height h: CGFloat) -> [Glow] {
-        let colors = theme.glow
-        guard !colors.isEmpty else { return [] }
-        let spots: [(CGFloat, CGFloat, CGFloat, Double)] = [
-            (0.16, 0.42, 0.42, 0.34), (0.86, 0.30, 0.30, 0.22), (0.72, 1.02, 0.46, 0.30),
-        ]
-        return spots.enumerated().map { index, spot in
-            Glow(color: colors[index % colors.count], center: CGPoint(x: w * spot.0, y: h * spot.1),
-                 radius: w * spot.2, strength: spot.3)
-        }
-    }
-}
-
-extension NotchTheme {
-    /// Whether the open notch has a coloured body rather than plain black.
-    var hasBody: Bool { !glow.isEmpty || body != .black }
 }

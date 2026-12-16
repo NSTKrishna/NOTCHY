@@ -147,7 +147,7 @@ private struct ChatHeader: View {
                     .help("Working in \(ExecutableSearchPath.abbreviatingHome(chat.projectFolder.path, home: NSHomeDirectory()))")
                 } else {
                     StatusOrb(size: 12)
-                    Text("Perch")
+                    Text("NOTCHY")
                         .font(.system(size: 15, weight: .semibold, design: .serif))
                 }
             }
@@ -295,13 +295,7 @@ private struct InputBar: View {
         }
         .background(RoundedRectangle(cornerRadius: 17, style: .continuous).fill(theme.surface))
         .overlay(GrainOverlay(opacity: 0.08).clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous)))
-        // The input's edge carries the theme's gradient, faintly: the one place the accent is
-        // always present.
-        .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous)
-            .strokeBorder(theme.accentEnd == nil
-                          ? AnyShapeStyle(theme.hairline)
-                          : AnyShapeStyle(LinearGradient(colors: [theme.accent.opacity(0.5), (theme.accentEnd ?? theme.accent).opacity(0.4)],
-                                                         startPoint: .leading, endPoint: .trailing))))
+        .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(theme.hairline))
         .contentShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
         .onTapGesture { focused = true }
     }
@@ -348,8 +342,7 @@ private struct SendButton: View {
             running ? chat.stop() : chat.send()
         } label: {
             ZStack {
-                Circle().fill(active ? AnyShapeStyle(theme.accentFill) : AnyShapeStyle(Color.white.opacity(0.1)))
-                    .brightness(active && hover.isHovering ? 0.06 : 0)
+                Circle().fill(active ? theme.accent.opacity(hover.isHovering ? 1 : 0.92) : Color.white.opacity(0.1))
                 if running {
                     RoundedRectangle(cornerRadius: 2.5).fill(theme.onAccent).frame(width: 10, height: 10)
                 } else {
