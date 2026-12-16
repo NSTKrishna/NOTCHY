@@ -56,7 +56,15 @@ final class ChatController {
     /// shows it until the notch is opened (or a couple of minutes pass).
     private(set) var unseenOutsideSessionID: String?
     /// Sessions NOTCHY itself has run, which already show as its own conversations.
-    @ObservationIgnored private var ownSessionIDs: Set<String> = []
+    @ObservationIgnored private var startedHere: Set<String> = []
+    /// A live session elsewhere the user turned down (by choosing New chat while it ran), so the
+    /// notch doesn't switch back to it.
+    @ObservationIgnored private var declinedTarget: String?
+
+    /// Voice input, Perch's own (not the system's dictation).
+    let voice = VoiceInput()
+    /// ⌃⌥V couldn't be registered (another app owns it).
+    var voiceShortcutTaken = false
 
     private let store: AgentStore
     let library = SessionLibrary()
@@ -93,7 +101,12 @@ final class ChatController {
         // A prompt started in a new chat before NOTCHY last quit is waiting where it was left.
         restoreDraft()
 
-        live.ownSessionIDs = { [weak self] in self?.ownSessionIDs ?? [] }
+        // Left out of the outside list: sessions Perch started, and any it's running a turn in now.
+        live.ownSessionIDs = { [weak self] in
+            guard let self else { return [] }
+            let running = self.conversations.filter { self.runtime.isRunning($0.id) }.compactMap(\.agentSessionID)
+            return self.startedHere.union(running)
+        }
         live.applyChange = { [weak self] change in self?.changingPreview(change) ?? change() }
         live.onSessionChange = { [weak self] session, started in self?.outsideSessionChanged(session, started: started) }
     }
@@ -137,6 +150,64 @@ final class ChatController {
 
     // MARK: - Sessions outside NOTCHY
 
+    /// A session working elsewhere (VS Code, a terminal) becomes the notch's conversation when the
+    /// notch has nothing of its own on screen (an empty new chat): what you type joins that session
+    /// instead of starting another.
+    private func targetIfIdle(_ session: LiveSession) {
+        guard current == nil, !isRunning, attachments.isEmpty,
+              draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              session.id != declinedTarget, !startedHere.contains(session.id),
+              store.chatCapable.contains(where: { $0.id == session.agentID }) else { return }
+        openSession(summary(of: session), pickingAgent: false)
+    }
+
+    /// A live session as History knows sessions, to open it in the notch.
+    func summary(of session: LiveSession) -> AgentSessionSummary {
+        AgentSessionSummary(id: session.id, agentID: session.agentID, title: session.title ?? session.turn.prompt,
+                            workingDirectory: session.workingDirectory, updated: session.lastEvent, path: session.path)
+    }
+
+    /// The live session elsewhere that the conversation on screen continues, if it's still working there.
+    var currentOutsideSession: LiveSession? {
+        guard let id = current?.agentSessionID else { return nil }
+        return live.working.first { $0.id == id }
+    }
+
+    // MARK: - Voice
+
+    /// The mic: starts listening (what's said joins whatever is typed already) or stops. Stopping a
+    /// voice command from the mic keeps the words without sending them.
+    func toggleVoice() {
+        if voice.isListening {
+            voice.cancel()
+            return
+        }
+        listen(sendWhenDone: false)
+    }
+
+    /// ⌃⌥V from anywhere: listen, then send what was said as soon as you stop talking. Pressing it
+    /// again while listening sends straight away.
+    func voiceCommand() {
+        if voice.isListening {
+            voice.stop()
+            return
+        }
+        listen(sendWhenDone: true)
+    }
+
+    private func listen(sendWhenDone: Bool) {
+        let base = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        voice.onTranscript = { [weak self] text in
+            self?.draft = base.isEmpty ? text : base + " " + text
+        }
+        voice.onFinish = sendWhenDone ? { [weak self] transcript, cancelled in
+            guard let self, !cancelled, !transcript.isEmpty else { return }
+            self.voice.onTranscript = nil
+            self.send()
+        } : nil
+        voice.start()
+    }
+
     /// Starts or stops following sessions started outside NOTCHY, for the agents found.
     func followOutsideSessions(_ enabled: Bool) {
         guard enabled else { live.stop(); return }
@@ -152,6 +223,7 @@ final class ChatController {
     private func outsideSessionChanged(_ session: LiveSession, started: Bool) {
         if started {
             if unseenOutsideSessionID == session.id { changingPreview { unseenOutsideSessionID = nil } }
+            targetIfIdle(session)
             return
         }
         changingPreview { unseenOutsideSessionID = session.id }
@@ -341,6 +413,12 @@ final class ChatController {
     // MARK: - Actions
 
     func send() {
+        // Sending ends listening; what was heard is already in the message.
+        if voice.isListening {
+            voice.onTranscript = nil
+            voice.onFinish = nil
+            voice.stop()
+        }
         guard canSend, let agent, let command = agent.commandLine,
               let backend = AgentChatBackend(agentID: agent.id) else { return }
         let files = attachments.map(\.path)
@@ -423,6 +501,9 @@ final class ChatController {
     /// Starts a new chat. Whatever was typed in the conversation being left stays with it.
     func newConversation() {
         guard currentID != nil else { return }
+        // Choosing a new chat while a session runs elsewhere means: not that one.
+        if let live = currentOutsideSession { declinedTarget = live.id }
+        if voice.isListening { voice.stop() }
         stashDraft()
         currentID = nil
         restoreDraft()
@@ -470,6 +551,7 @@ final class ChatController {
             hasUnseenReply = false
             unseenOutsideSessionID = nil
         }
+        if let session = live.working.first { targetIfIdle(session) }
         modelMenus = [:]
         store.refreshForNotch()
     }
@@ -697,9 +779,9 @@ final class ChatController {
                 // Any draft saved under NOTCHY's id moves to the agent's, which is stable.
                 drafts.rename(conversationID.uuidString, to: id)
                 persistDrafts()
+                startedHere.insert(id)
             }
             conversations[index].agentSessionID = id
-            ownSessionIDs.insert(id)
             if conversationID == currentID { rememberCurrentSession() }
         }
         let wasActive = conversations[index].turns[turnIndex].phase.isActive

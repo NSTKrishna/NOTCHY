@@ -147,7 +147,7 @@ private struct ChatHeader: View {
                     .help("Working in \(ExecutableSearchPath.abbreviatingHome(chat.projectFolder.path, home: NSHomeDirectory()))")
                 } else {
                     StatusOrb(size: 12)
-                    Text("NOTCHY")
+                    Text("Perch")
                         .font(.system(size: 15, weight: .semibold, design: .serif))
                 }
             }
@@ -259,6 +259,16 @@ private struct Composer: View {
                     .transition(.asymmetric(insertion: .scale(scale: 0.92, anchor: .bottomLeading).combined(with: .opacity),
                                             removal: .opacity))
             }
+            // Why the mic can't listen, when it can't.
+            if case let .unavailable(problem) = chat.voice.state {
+                VoiceProblem(text: problem) { chat.voice.dismissProblem() }
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+            // The conversation on screen is a session still running elsewhere: say where it goes.
+            if let live = chat.currentOutsideSession {
+                LiveTargetLine(session: live)
+                    .transition(.opacity)
+            }
             InputBar(chat: chat, settings: settings, dismiss: dismiss)
         }
     }
@@ -274,6 +284,12 @@ private struct InputBar: View {
     /// The text and the attachment tiles start on the same line.
     private static let inset: CGFloat = 14
     private static let tileSide: CGFloat = 54
+
+    private var placeholder: String {
+        if chat.voice.isListening { return "Listening…" }
+        if chat.currentOutsideSession != nil { return "Message this session…" }
+        return chat.attachments.isEmpty ? "Ask anything…" : "Add a message, or just send"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -302,7 +318,7 @@ private struct InputBar: View {
 
     private var textRow: some View {
         HStack(alignment: .center, spacing: 6) {
-            TextField(chat.attachments.isEmpty ? "Ask anything…" : "Add a message, or just send", text: Binding(get: { chat.draft }, set: { chat.draft = $0 }), axis: .vertical)
+            TextField(placeholder, text: Binding(get: { chat.draft }, set: { chat.draft = $0 }), axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 15))
                 .lineLimit(1...5)
@@ -313,12 +329,7 @@ private struct InputBar: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             AutoApproveButton(settings: settings)
-            BareIconButton(systemImage: "mic", help: "Dictate") {
-                focused = true
-                DispatchQueue.main.async {
-                    NSApp.sendAction(Selector(("startDictation:")), to: nil, from: nil)
-                }
-            }
+            VoiceButton(voice: chat.voice) { chat.toggleVoice() }
             BareIconButton(systemImage: "plus", help: "Attach files") { chat.chooseAttachments() }
             SendButton(chat: chat)
                 .padding(.leading, 2)
@@ -468,5 +479,104 @@ private struct AutoApproveButton: View {
         .onHover { hover.isHovering = $0 }
         .help(on ? "Auto-approve is on: agents run tools and edit files without asking. Click to turn it off."
                  : "Auto-approve: let agents run tools and edit files without asking")
+    }
+}
+
+/// The mic, for Perch's own voice input: a mic at rest; while listening, bars that follow your voice
+/// in the theme's accent. Click again (or pause) to stop.
+private struct VoiceButton: View {
+    @Environment(\.notchTheme) private var theme
+    let voice: VoiceInput
+    let action: () -> Void
+    @StateObject private var hover = HoverState()
+
+    var body: some View {
+        let listening = voice.isListening
+        Button(action: action) {
+            ZStack {
+                if listening {
+                    HStack(spacing: 2) {
+                        ForEach(0..<4, id: \.self) { bar in
+                            Capsule()
+                                .fill(theme.accent)
+                                .frame(width: 2.5, height: 4 + CGFloat(voice.level) * Self.shape[bar] * 12)
+                        }
+                    }
+                    .frame(width: 24, height: 24)
+                    .background(Circle().fill(theme.accent.opacity(0.18)))
+                    .animation(.easeOut(duration: 0.08), value: voice.level)
+                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                } else {
+                    Image(systemName: "mic")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(.white.opacity(hover.isHovering ? 0.95 : 0.6))
+                        .frame(width: 24, height: 24)
+                        .transition(.opacity)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover.isHovering = $0 }
+        .animation(.spring(response: 0.25, dampingFraction: 0.8), value: listening)
+        .help(listening ? "Stop listening" : "Talk to the agent")
+        .accessibilityLabel(listening ? "Stop listening" : "Voice input")
+    }
+
+    /// Each bar's share of the level, so they don't move as one.
+    private static let shape: [CGFloat] = [0.55, 1, 0.8, 0.45]
+}
+
+/// Shown when the mic can't listen: what's missing, and a way to fix it.
+private struct VoiceProblem: View {
+    @Environment(\.notchTheme) private var theme
+    let text: String
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "mic.slash").foregroundStyle(Color(red: 1.0, green: 0.76, blue: 0.28))
+            Text(text)
+                .font(.system(size: 11.5))
+                .foregroundStyle(theme.secondaryText)
+                .lineLimit(2)
+            Spacer(minLength: 6)
+            Button("Open Settings") {
+                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11.5, weight: .semibold))
+            .foregroundStyle(theme.accent)
+            Button(action: dismiss) {
+                Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(theme.tertiaryText)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss")
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 32)
+        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(theme.surface))
+    }
+}
+
+/// Above the input when the conversation is a session still running elsewhere: where the message goes.
+private struct LiveTargetLine: View {
+    @Environment(\.notchTheme) private var theme
+    let session: LiveSession
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle().fill(Color.green).frame(width: 6, height: 6)
+            Text("Live in \(session.host ?? "another app")")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(theme.primaryText.opacity(0.9))
+            Text("· your message joins this session")
+                .font(.system(size: 11.5))
+                .foregroundStyle(theme.secondaryText)
+                .lineLimit(1)
+        }
+        .padding(.leading, 4)
     }
 }

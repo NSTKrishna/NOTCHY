@@ -42,6 +42,8 @@ cat > $APP/Contents/Info.plist <<'PLIST'
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>LSUIElement</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>Perch listens only while its mic button is on, to turn what you say into your message.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Perch turns what you say into text on this Mac.</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict>
 </plist>

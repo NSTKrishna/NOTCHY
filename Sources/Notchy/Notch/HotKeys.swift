@@ -13,12 +13,15 @@ final class HotKeys {
         static let optionA = Shortcut(keyCode: UInt32(kVK_ANSI_A), modifiers: UInt32(optionKey))
         static let optionB = Shortcut(keyCode: UInt32(kVK_ANSI_B), modifiers: UInt32(optionKey))
         static let optionL = Shortcut(keyCode: UInt32(kVK_ANSI_L), modifiers: UInt32(optionKey))
+        /// Voice, from anywhere: ⌃⌥V. (⌃⌥Space is macOS's own "next input source".)
+        static let controlOptionV = Shortcut(keyCode: UInt32(kVK_ANSI_V), modifiers: UInt32(controlKey | optionKey))
     }
 
     private static var handlers: [UInt32: () -> Void] = [:]
     private static var eventHandler: EventHandlerRef?
     private var registered: [UInt32: EventHotKeyRef] = [:]
-    private var nextID: UInt32 = 1
+    /// Shared by every set of shortcuts, so two sets never hand out the same id.
+    private static var nextID: UInt32 = 1
     private let shortcuts: [(Shortcut, () -> Void)]
 
     init(_ shortcuts: [(Shortcut, () -> Void)]) {
@@ -31,8 +34,8 @@ final class HotKeys {
         guard registered.isEmpty else { return }
         Self.installHandlerIfNeeded()
         for (shortcut, action) in shortcuts {
-            let id = nextID
-            nextID += 1
+            let id = Self.nextID
+            Self.nextID += 1
             var reference: EventHotKeyRef?
             let hotKeyID = EventHotKeyID(signature: OSType(0x4E544359), id: id) // 'NTCY'
             let status = RegisterEventHotKey(shortcut.keyCode, shortcut.modifiers, hotKeyID,

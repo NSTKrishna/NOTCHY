@@ -45,6 +45,8 @@ final class NotchWindowController {
     }
     /// ⌥A History, ⌥B Folders: registered only while the notch is open.
     private var hotKeys: HotKeys?
+    /// ⌃⌥V, registered all the time: voice from any app, whether or not the notch is open.
+    private var voiceHotKey: HotKeys?
     /// Development aid: `NOTCHY_PIN_OPEN=1` keeps the notch open, to inspect it without hovering.
     private let pinnedOpen = ProcessInfo.processInfo.environment["NOTCHY_PIN_OPEN"] == "1"
     /// Development aid: `NOTCHY_DEMO_CYCLE=1` opens and closes the notch on a loop and ignores the
@@ -120,6 +122,11 @@ final class NotchWindowController {
         panel.orderFrontRegardless()
         followDisplayChoice()
         if pinnedOpen { setOpen(true) }
+        let voiceHotKey = HotKeys([(.controlOptionV, { [weak self] in self?.voiceCommand() })])
+        voiceHotKey.activate()
+        // Another app may already own the combination; Settings says so.
+        model.chat.voiceShortcutTaken = !voiceHotKey.isActive
+        self.voiceHotKey = voiceHotKey
         // Development aid: `NOTCHY_DEMO_CYCLE=1` opens and closes the notch every 1.6 s, to record
         // and inspect the animation without a pointer.
         if demoCycle {
@@ -261,6 +268,7 @@ final class NotchWindowController {
 
     func stop() {
         hotKeys?.deactivate()
+        voiceHotKey?.deactivate()
         eventMonitors.forEach(NSEvent.removeMonitor)
         eventMonitors.removeAll()
         observers.forEach(NotificationCenter.default.removeObserver)
@@ -300,7 +308,8 @@ final class NotchWindowController {
         }
         // The pointer leaving closes it, even mid-typing (what was typed is kept). It stays open
         // only while NOTCHY's own file picker or a menu is up, and briefly after files are attached.
-        if model.isOpen, menuIsOpen || pinnedOpen || model.chat.isShowingPicker
+        // It also stays open while you're talking to it.
+        if model.isOpen, menuIsOpen || pinnedOpen || model.chat.isShowingPicker || model.chat.voice.isListening
             || Date.now < holdOpenUntil { target = true }
 
         guard target != model.isOpen else {
@@ -346,6 +355,25 @@ final class NotchWindowController {
     }
 
     func close() { setOpen(false) }
+
+    /// ⌃⌥V: opens the notch on the chat, wherever the pointer is, and listens; the message is sent
+    /// when you stop talking. Pressed again while listening, it sends at once.
+    private func voiceCommand() {
+        if !model.chat.voice.isListening {
+            if model.dropdown != nil { model.closeDropdown() }
+            if model.page != .chat { model.showChat() }
+            holdOpenUntil = .now.addingTimeInterval(3)
+            setOpen(true)
+        } else {
+            // Sent: keep it open a moment to see the reply start.
+            holdOpenUntil = .now.addingTimeInterval(4)
+        }
+        model.chat.voiceCommand()
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(4.1))
+            self?.pointerMoved()
+        }
+    }
 
     private func setOpen(_ open: Bool) {
         cancelPendingTransition()
