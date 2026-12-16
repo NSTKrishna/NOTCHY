@@ -61,33 +61,6 @@ struct SettingsRow<Trailing: View>: View {
     }
 }
 
-/// A small grey heading above a card, like "Behavior".
-struct SettingsSectionHeader: View {
-    let title: String
-
-    var body: some View {
-        Text(title)
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(SettingsStyle.secondary)
-            .padding(.leading, 20)
-            .padding(.top, 10)
-    }
-}
-
-/// Grey explanatory text under a card.
-struct SettingsFootnote: View {
-    let text: String
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 11.5))
-            .foregroundStyle(SettingsStyle.tertiary)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
 /// A blue "NEW"-style pill.
 struct SettingsBadge: View {
     let text: String
@@ -132,26 +105,7 @@ struct SettingsMenu<Value: Hashable & Identifiable>: View {
     }
 }
 
-/// A rounded-square icon tile, as in the sidebar.
-struct SettingsIconTile: View {
-    let systemImage: String
-    var size: CGFloat = 26
-    var tint: Color = .white
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-            .fill(.white.opacity(0.1))
-            .overlay(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).strokeBorder(.white.opacity(0.08)))
-            .overlay {
-                Image(systemName: systemImage)
-                    .font(.system(size: size * 0.46, weight: .semibold))
-                    .foregroundStyle(tint)
-            }
-            .frame(width: size, height: size)
-    }
-}
-
-/// A key cap, for the Shortcuts page.
+/// A key cap, for a shortcut in Settings.
 struct KeyCap: View {
     let text: String
 

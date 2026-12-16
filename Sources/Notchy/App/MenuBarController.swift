@@ -9,7 +9,6 @@ import SwiftUI
 final class MenuBarController: NSObject, NSPopoverDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let popover = NSPopover()
-    private let navigation = SettingsNavigation()
     private let store: AgentStore
     private let chat: ChatController
     private let preferences: NotchSettings
@@ -53,13 +52,11 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
                      openNotch: { [weak self] in
                          self?.dismiss()
                          self?.openNotch()
-                     },
-                     navigation: navigation)
+                     })
     }
 
-    /// Opens the panel on a section (from the notch's Settings… or at launch for development).
-    func show(page: SettingsPage? = nil) {
-        if let page { navigation.page = page }
+    /// Opens the panel (from the notch's Settings… or at launch for development).
+    func show() {
         closeNotch()
         // An accessory app has to bring itself forward for the panel to take typing.
         NSApp.activate()

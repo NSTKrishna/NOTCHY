@@ -2,55 +2,15 @@ import AppKit
 import SwiftUI
 import NotchyCore
 
-/// The sections of NOTCHY's menu bar panel.
-enum SettingsPage: String, CaseIterable, Identifiable {
-    case general, appearance, motion, shortcuts, agents, about
-
-    var id: Self { self }
-
-    var title: String {
-        switch self {
-        case .general: "General"
-        case .appearance: "Appearance"
-        case .motion: "Motion"
-        case .shortcuts: "Shortcuts"
-        case .agents: "Coding Agents"
-        case .about: "About"
-        }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .general: "gearshape"
-        case .appearance: "paintpalette"
-        case .motion: "wind"
-        case .shortcuts: "command"
-        case .agents: "sparkles"
-        case .about: "info.circle"
-        }
-    }
-}
-
-/// Which section the panel shows. A `@StateObject` rather than `@State`: from the macOS 27 SDK
-/// `@State` is a macro whose plugin ships only with Xcode.
-final class SettingsNavigation: ObservableObject {
-    @Published var page: SettingsPage
-
-    init(page: SettingsPage = .general) {
-        self.page = page
-    }
-}
-
-/// NOTCHY's menu bar panel, on the system's glass: what's going on and a way into the notch at
-/// the top, the switches people reach for most, then every setting by section.
+/// Perch's menu bar panel, on the system's glass: what's going on and a way into the notch at the
+/// top, the switches people reach for most, then the few remaining settings on one short page.
 struct MenuBarPanel: View {
     let store: AgentStore
     let settings: NotchSettings
     let chat: ChatController
     let openNotch: () -> Void
-    @ObservedObject var navigation: SettingsNavigation
 
-    static let size = CGSize(width: 420, height: 620)
+    static let size = CGSize(width: 420, height: 600)
 
     var body: some View {
         VStack(spacing: 0) {
@@ -61,32 +21,16 @@ struct MenuBarPanel: View {
 
             QuickSwitches(settings: settings)
                 .padding(.horizontal, 16)
-                .padding(.bottom, 14)
-
-            SectionTabs(navigation: navigation)
-                .padding(.horizontal, 16)
+                .padding(.bottom, 4)
 
             ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(navigation.page.title)
-                        .font(.system(size: 15, weight: .semibold))
-                        .padding(.leading, 4)
-                        .padding(.top, 14)
-                    switch navigation.page {
-                    case .general: GeneralPage(settings: settings)
-                    case .appearance: AppearancePage(settings: settings)
-                    case .motion: MotionPage(settings: settings)
-                    case .shortcuts: ShortcutsPage(settings: settings)
-                    case .agents: AgentsPage(store: store, settings: settings)
-                    case .about: AboutPage(settings: settings)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 16)
+                SimpleSettings(settings: settings, store: store, chat: chat)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 10)
+                    .padding(.bottom, 16)
             }
-            .id(navigation.page) // Each section starts at the top.
             .scrollIndicators(.never)
-            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.025),
+            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.03),
                                          .init(color: .black, location: 0.97), .init(color: .clear, location: 1)],
                                  startPoint: .top, endPoint: .bottom))
 
@@ -118,7 +62,7 @@ private struct PanelHeader: View {
                     .overlay(Image(nsImage: MenuBarIcon.image(working: false)).renderingMode(.template))
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text("NOTCHY")
+                Text("Perch")
                     .font(.system(size: 14, weight: .bold))
                     .tracking(0.4)
                 HStack(spacing: 6) {
@@ -223,43 +167,6 @@ private struct QuickSwitch: View {
     }
 }
 
-// MARK: - Sections
-
-/// One icon per section; the chosen one sits on a lifted pill.
-private struct SectionTabs: View {
-    @ObservedObject var navigation: SettingsNavigation
-    @Namespace private var selection
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(SettingsPage.allCases) { page in
-                let isSelected = navigation.page == page
-                Button {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) { navigation.page = page }
-                } label: {
-                    Image(systemName: page.systemImage)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(isSelected ? .white : .white.opacity(0.6))
-                        .frame(maxWidth: .infinity, minHeight: 30)
-                        .background {
-                            if isSelected {
-                                Capsule()
-                                    .fill(.white.opacity(0.16))
-                                    .matchedGeometryEffect(id: "tab", in: selection)
-                            }
-                        }
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .help(page.title)
-                .accessibilityLabel(page.title)
-            }
-        }
-        .padding(3)
-        .background(Capsule().fill(.black.opacity(0.22)))
-    }
-}
-
 // MARK: - Footer
 
 private struct PanelFooter: View {
@@ -269,7 +176,7 @@ private struct PanelFooter: View {
                 .font(.system(size: 11))
                 .foregroundStyle(SettingsStyle.tertiary)
             Spacer()
-            Button("Quit NOTCHY") { NSApp.terminate(nil) }
+            Button("Quit Perch") { NSApp.terminate(nil) }
                 .buttonStyle(.plain)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(SettingsStyle.secondary)

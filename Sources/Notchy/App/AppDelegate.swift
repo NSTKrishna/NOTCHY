@@ -30,9 +30,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBar.openNotch = { [weak controller] in controller?.openFromMenuBar() }
         menuBar.closeNotch = { [weak controller] in controller?.close() }
 
-        // Development aid: `NOTCHY_SETTINGS=<page>` opens the menu bar panel on that section at launch.
-        if let name = ProcessInfo.processInfo.environment["NOTCHY_SETTINGS"] {
-            menuBar.show(page: SettingsPage(rawValue: name) ?? .general)
+        // Development aid: `NOTCHY_SETTINGS=1` opens the menu bar panel at launch.
+        if ProcessInfo.processInfo.environment["NOTCHY_SETTINGS"] != nil {
+            // After the menu bar icon has been placed, as when it's clicked.
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(1.5))
+                self?.menuBar.show()
+            }
         }
 
         preferences.onFollowOutsideSessionsChange = { [weak self] enabled in self?.chat.followOutsideSessions(enabled) }
