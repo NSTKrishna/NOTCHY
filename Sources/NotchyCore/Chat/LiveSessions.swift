@@ -200,7 +200,9 @@ public enum LiveSessionLog {
             if let time { state.lastEvent = time }
             if let id = object["sessionId"] as? String { state.sessionID = id }
             if let cwd = object["cwd"] as? String { state.cwd = cwd }
-            if let entry = object["entrypoint"] as? String { state.host = claudeHost(entry) ?? state.host }
+            if let entry = object["entrypoint"] as? String, let host = claudeHost(entry), state.host == nil || host != "Script" {
+                state.host = host
+            }
 
             switch object["type"] as? String {
             case "ai-title":

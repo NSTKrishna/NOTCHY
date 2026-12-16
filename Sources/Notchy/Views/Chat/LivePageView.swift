@@ -418,8 +418,8 @@ private struct LiveSessionDetail: View {
                                                      updated: session.lastEvent, path: session.path))
                 model.showChat()
             }
-            .disabled(session.isLive() || chat.isRunning)
-            .help(session.isLive() ? "Wait for it to finish where it's running, then continue it in the notch"
+            .disabled(chat.isRunning)
+            .help(session.isLive() ? "Continue this session in the notch; it keeps running in \(session.host ?? "its app") too"
                                    : "Continue this session in the notch")
         }
         .padding(.top, 2)

@@ -216,3 +216,21 @@ struct LiveSessionContinuationTests {
         #expect(session.turn.currentStep?.kind == .command)
     }
 }
+
+@Suite("Live sessions: where they run")
+struct LiveSessionHostTests {
+    @Test("A VS Code session continued from Perch still says VS Code")
+    func hostKept() throws {
+        let lines: [[String: Any]] = [
+            ["type": "user", "timestamp": "2026-12-17T10:00:00.000Z", "sessionId": "s", "entrypoint": "claude-vscode",
+             "message": ["role": "user", "content": "Start"]],
+            ["type": "user", "timestamp": "2026-12-17T10:01:00.000Z", "sessionId": "s", "entrypoint": "sdk-cli",
+             "message": ["role": "user", "content": "From the notch"]],
+        ]
+        let data = Data(lines.map { String(data: try! JSONSerialization.data(withJSONObject: $0), encoding: .utf8)! }
+            .joined(separator: "\n").utf8)
+        let session = try #require(LiveSessionLog.parse(agentID: "claude-code", tail: data, path: "/p/s.jsonl", modified: .now))
+        #expect(session.host == "VS Code")
+        #expect(session.turn.prompt == "From the notch")
+    }
+}
