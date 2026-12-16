@@ -2,7 +2,7 @@
 
 <img src="Resources/Perch.png" width="128" alt="Perch: an orb perched under the notch">
 
-*Formerly NOTCHY.* Your coding agents, perched in the MacBook notch: chat with Claude Code or Codex, approve what they do, and follow every session on your Mac, without leaving the app you are in. The closed notch stays black like the hardware; open, it glows in **Aurora**: midnight with violet and teal light.
+*Formerly NOTCHY.* Your coding agents, perched in the MacBook notch: chat with Claude Code or Codex, approve what they do, and follow every session on your Mac, without leaving the app you are in.
 
 The MacBook notch as a launcher. Hover over the notch and it opens. The goal is to start and
 switch between Claude Code and Codex sessions from there, without opening either app.

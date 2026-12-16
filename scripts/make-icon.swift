@@ -1,5 +1,5 @@
-// Draws Perch's app icon: an Aurora orb perched on a line of light, under a black MacBook notch,
-// on a midnight squircle washed with northern-lights colour.
+// Draws Perch's app icon, in the app's black look: a pearl-white orb perched on a line of light,
+// under a black MacBook notch, on a graphite-black squircle.
 //   swift scripts/make-icon.swift <output-dir>
 // Writes icon_<size>.png for every size an .icns needs, plus Perch-1024.png.
 import AppKit
@@ -12,7 +12,7 @@ func hex(_ value: UInt32, _ alpha: CGFloat = 1) -> NSColor {
             blue: CGFloat(value & 0xFF) / 255, alpha: alpha)
 }
 
-let violet = hex(0x7C5CFF), teal = hex(0x22D3C5), orchid = hex(0xC86BFF)
+let white = NSColor.white
 
 /// The notch: flat top, flared top corners, round bottom corners (as in the app).
 func notchPath(_ rect: CGRect, top: CGFloat, bottom: CGFloat) -> NSBezierPath {
@@ -62,43 +62,41 @@ func drawIcon(size: Int) -> NSBitmapImageRep {
     let squircle = NSBezierPath(roundedRect: body, xRadius: 186, yRadius: 186)
     context.saveGState()
     context.setShadow(offset: CGSize(width: 0, height: 14), blur: 28, color: NSColor.black.withAlphaComponent(0.35).cgColor)
-    hex(0x0B1026).setFill()
+    hex(0x111113).setFill()
     squircle.fill()
     context.restoreGState()
 
     context.saveGState()
     squircle.addClip()
-    // Midnight, a little lighter at the top.
-    let sky = NSGradient(colors: [hex(0x1A1F55), hex(0x0B1026), hex(0x060818)], atLocations: [0, 0.55, 1],
+    // Graphite, a little lighter at the top, as the notch's black is against the menu bar.
+    let sky = NSGradient(colors: [hex(0x2A2A2E), hex(0x141416), hex(0x08080A)], atLocations: [0, 0.5, 1],
                          colorSpace: .sRGB)!
     sky.draw(in: body, angle: -90)
-    // The aurora: violet and orchid curtains high up, teal low down.
-    radial(context, center: CGPoint(x: 300, y: 330), radius: 430, color: violet.withAlphaComponent(0.62))
-    radial(context, center: CGPoint(x: 760, y: 300), radius: 320, color: orchid.withAlphaComponent(0.34))
-    radial(context, center: CGPoint(x: 700, y: 820), radius: 430, color: teal.withAlphaComponent(0.5))
-    radial(context, center: CGPoint(x: 260, y: 860), radius: 260, color: hex(0x4FB3FF, 0.28))
+    // A soft sheen high on the left, as on glass.
+    radial(context, center: CGPoint(x: 330, y: 300), radius: 480, color: white.withAlphaComponent(0.07))
 
 
     // The perch: a line of light, brightest under the orb.
     let perchY: CGFloat = 700
-    let line = NSGradient(colors: [teal.withAlphaComponent(0), teal.withAlphaComponent(0.95), violet.withAlphaComponent(0.95),
-                                   violet.withAlphaComponent(0)], atLocations: [0, 0.38, 0.62, 1], colorSpace: .sRGB)!
+    let line = NSGradient(colors: [white.withAlphaComponent(0), white.withAlphaComponent(0.9), white.withAlphaComponent(0.9),
+                                   white.withAlphaComponent(0)], atLocations: [0, 0.38, 0.62, 1], colorSpace: .sRGB)!
     line.draw(in: NSBezierPath(roundedRect: CGRect(x: 236, y: perchY - 5, width: 552, height: 10), xRadius: 5, yRadius: 5), angle: 0)
-    radial(context, center: CGPoint(x: 512, y: perchY), radius: 240, color: hex(0x8FE9FF, 0.22))
+    radial(context, center: CGPoint(x: 512, y: perchY), radius: 240, color: white.withAlphaComponent(0.1))
 
     // The orb, perched on the line: the agent, alive.
     let radius: CGFloat = 168
     let orbCenter = CGPoint(x: 512, y: perchY - radius - 6)
     let orbRect = CGRect(x: orbCenter.x - radius, y: orbCenter.y - radius, width: radius * 2, height: radius * 2)
-    radial(context, center: orbCenter, radius: radius * 1.9, color: violet.withAlphaComponent(0.45))
+    radial(context, center: orbCenter, radius: radius * 1.9, color: white.withAlphaComponent(0.14))
     context.saveGState()
     NSBezierPath(ovalIn: orbRect).addClip()
-    let orb = NSGradient(colors: [hex(0xB49BFF), violet, hex(0x2BB8E0), teal], atLocations: [0, 0.35, 0.72, 1],
+    // Pearl: bright at the top left, falling to soft grey.
+    let orb = NSGradient(colors: [hex(0xFFFFFF), hex(0xE9E9EC), hex(0xB7B7BE), hex(0x8E8E96)], atLocations: [0, 0.35, 0.75, 1],
                          colorSpace: .sRGB)!
     orb.draw(in: orbRect, angle: -50)
-    // Light from the upper left, and a rim of teal from below.
+    // Light from the upper left, and a faint bounce of light from below.
     radial(context, center: CGPoint(x: orbCenter.x - 58, y: orbCenter.y - 64), radius: 120, color: NSColor.white.withAlphaComponent(0.55))
-    radial(context, center: CGPoint(x: orbCenter.x + 40, y: orbCenter.y + 150), radius: 120, color: hex(0x8FFFF0, 0.45))
+    radial(context, center: CGPoint(x: orbCenter.x + 40, y: orbCenter.y + 150), radius: 120, color: white.withAlphaComponent(0.3))
     context.restoreGState()
     NSColor.white.withAlphaComponent(0.25).setStroke()
     let rim = NSBezierPath(ovalIn: orbRect.insetBy(dx: 2, dy: 2))
@@ -116,8 +114,12 @@ func drawIcon(size: Int) -> NSBitmapImageRep {
     context.saveGState()
     squircle.addClip()
     let notch = notchPath(CGRect(x: 318, y: 96, width: 388, height: 156), top: 26, bottom: 62)
-    hex(0x03040B).setFill()
+    hex(0x000000).setFill()
     notch.fill()
+    // A hairline rim, so the black notch still reads against the black squircle.
+    NSColor.white.withAlphaComponent(0.1).setStroke()
+    notch.lineWidth = 2
+    notch.stroke()
     context.restoreGState()
 
     NSGraphicsContext.restoreGraphicsState()
