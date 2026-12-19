@@ -1,6 +1,5 @@
 import AppKit
 import Observation
-import SwiftUI
 import NotchyCore
 
 /// State shared between the window controller (which decides) and the SwiftUI views (which
@@ -10,63 +9,20 @@ import NotchyCore
 final class NotchViewModel {
     var geometry: NotchGeometry
     var isOpen = false
-
-    /// What the open notch shows below its header.
-    enum Page: Equatable {
-        case chat
-        /// The agent's past sessions, optionally only those in one folder.
-        case history(folder: String?)
-        case folders
-        /// Every session working now, here and elsewhere (⌥L).
-        case live
-        /// One session from the Live page, followed as it works.
-        case liveSession(String)
-
-        var isLive: Bool {
-            switch self {
-            case .live, .liveSession: true
-            default: false
-            }
-        }
-    }
-    var page: Page = .chat
     /// A two-finger swipe in progress: up to 1 while pulling the closed notch open, down to -1
     /// while pushing the open notch shut. The notch stretches with it.
     var pull: CGFloat = 0
     /// Files are being dragged over the open notch.
     var isDropTargeted = false
-
-    /// A picker opened from the header, shown as a card inside the notch.
-    enum Dropdown: Equatable { case agent, model, folder, more }
-    var dropdown: Dropdown?
-    /// Natural height of the open picker card, measured by the view.
-    var dropdownHeight: CGFloat = 0
-
-    func toggleDropdown(_ which: Dropdown) {
-        withAnimation(NotchMotion.resize) { dropdown = dropdown == which ? nil : which }
-        onShapeChange?()
-    }
-
-    func closeDropdown() {
-        guard dropdown != nil else { return }
-        withAnimation(NotchMotion.resize) { dropdown = nil }
-        onShapeChange?()
-    }
     /// The pointer is on the closed notch but it hasn't opened yet: the notch swells a little,
     /// so it answers the pointer at once.
     var isHovering = false
-    /// Natural height of the Live page's list, measured by the view: the page fits it.
-    var livePageContentHeight: CGFloat = 0
-
-    /// The Live page is as tall as its list, within the usual page height.
-    var livePageHeight: CGFloat {
-        min(max(livePageContentHeight, 132), Layout.maximumPageHeight)
-    }
-
     /// Natural height of the conversation, measured by the view.
     var transcriptHeight: CGFloat = 0
     /// Height of the area under the conversation (attachments and the input), measured by the view.
     var composerHeight: CGFloat = Layout.inputHeight
+    /// Goes up each time the input should take the keyboard (a chat was chosen in the side dock).
+    var inputFocusRequest = 0
     let chat: ChatController
     let settings: NotchSettings
 
@@ -84,12 +40,9 @@ final class NotchViewModel {
         static let minimumOpenWidth: CGFloat = 620
         static let inputHeight: CGFloat = 46
         static let maximumTranscriptHeight: CGFloat = 360
-        static let maximumPageHeight: CGFloat = 340
-        /// Room for a page's title row above its list.
-        static let pageTitleHeight: CGFloat = 34
         static let horizontalPadding: CGFloat = 14
-        /// Space under the input (or a page), matching the side padding plus a little for the
-        /// notch's rounded bottom corners, so the bar sits evenly inside the shape.
+        /// Space under the input, matching the side padding plus a little for the notch's rounded
+        /// bottom corners, so the bar sits evenly inside the shape.
         static let bottomPadding: CGFloat = 16
         static let sectionSpacing: CGFloat = 10
         static let activityMaximumWidth: CGFloat = 560
@@ -155,20 +108,6 @@ final class NotchViewModel {
         return width
     }
 
-    /// ⌥A / ⌥B and the header icons: open a page, or go back to the chat if it's already showing.
-    func toggle(_ target: Page) {
-        withAnimation(NotchMotion.resize) {
-            dropdown = nil
-            page = (page == target) ? .chat : target
-        }
-        onShapeChange?()
-    }
-
-    func showChat() {
-        withAnimation(NotchMotion.resize) { page = .chat }
-        onShapeChange?()
-    }
-
     /// Set by the window controller: resizes the window at the same moment the notch starts to
     /// change, so the first frames of the animation are never clipped.
     @ObservationIgnored var onShapeChange: (() -> Void)?
@@ -186,27 +125,12 @@ final class NotchViewModel {
     /// at this size and stays put while the notch opens and closes: only the outline animates,
     /// so no frame of the animation has to lay the conversation out again.
     var openShapeSize: CGSize {
-        var size: CGSize
-        if page != .chat {
-            // History and Folders share one fixed size, so moving between them (or coming back to
-            // either) never shrinks the notch and grows it again.
-            let pageHeight = page.isLive ? livePageHeight : Layout.maximumPageHeight
-            size = CGSize(width: openWidth,
-                          height: (headerHeight + Layout.pageTitleHeight + pageHeight + Layout.bottomPadding).rounded(.up))
-        } else {
-            let transcript = visibleTranscriptHeight
-            let height = headerHeight
-                + (transcript > 0 ? transcript + Layout.sectionSpacing : 4)
-                + composerHeight
-                + Layout.bottomPadding
-            size = CGSize(width: openWidth, height: height.rounded(.up))
-        }
-        if dropdown != nil {
-            // The notch grows to fit an open picker card, never shrinking below what it showed.
-            size.height = max(size.height, (headerHeight + 6 + dropdownHeight + Layout.bottomPadding).rounded(.up))
-        }
-        size.height = min(size.height, maximumShapeSize.height)
-        return size
+        let transcript = visibleTranscriptHeight
+        let height = headerHeight
+            + (transcript > 0 ? transcript + Layout.sectionSpacing : 4)
+            + composerHeight
+            + Layout.bottomPadding
+        return CGSize(width: openWidth, height: min(height.rounded(.up), maximumShapeSize.height))
     }
 
     private var closedShapeSize: CGSize {

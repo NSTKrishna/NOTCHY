@@ -32,6 +32,14 @@ final class NotchWindowController {
     /// After files are attached the notch stays open this long, so the result can be seen even
     /// though the pointer is elsewhere (it was over the file picker).
     private var holdOpenUntil = Date.distantPast
+    /// A chat was just chosen in the side dock, at the far edge of the screen: the notch waits open
+    /// until this time for the pointer to reach it.
+    private var awaitPointerUntil = Date.distantPast
+    /// Waiting for that pointer. Someone typing hasn't moved the mouse: while the notch has the
+    /// keyboard it stays, until they click elsewhere or press Escape.
+    private var awaitsPointer: Bool {
+        awaitPointerUntil != .distantPast && (Date.now < awaitPointerUntil || panel.isKeyWindow)
+    }
     private var menuIsOpen = false
     /// Takes files dragged onto the notch; see `DropCatcherView`.
     private let dropCatcher = DropCatcherView(frame: .zero)
@@ -43,8 +51,6 @@ final class NotchWindowController {
     private var isDraggingContent = false {
         didSet { dropCatcher.isAcceptingDrags = isDraggingContent }
     }
-    /// ⌥A History, ⌥B Folders: registered only while the notch is open.
-    private var hotKeys: HotKeys?
     /// ⌃⌥V, registered all the time: voice from any app, whether or not the notch is open.
     private var voiceHotKey: HotKeys?
     /// Development aid: `NOTCHY_PIN_OPEN=1` keeps the notch open, to inspect it without hovering.
@@ -54,6 +60,10 @@ final class NotchWindowController {
     private let demoCycle = ProcessInfo.processInfo.environment["NOTCHY_DEMO_CYCLE"] == "1"
 
     private let settings: NotchSettings
+
+    var isOpen: Bool { model.isOpen }
+    /// Called once the notch has opened (`true`) or closed (`false`).
+    var onOpenChange: ((Bool) -> Void)?
 
     init(chat: ChatController, settings: NotchSettings, openSettings: @escaping () -> Void) {
         self.settings = settings
@@ -81,12 +91,6 @@ final class NotchWindowController {
         model.onShapeChange = { [weak self] in self?.updateHitTesting() }
 
         let model = self.model
-        hotKeys = HotKeys([
-            (.optionA, { model.toggle(.history(folder: nil)) }),
-            (.optionB, { model.toggle(.folders) }),
-            (.optionL, { model.toggle(.live) }),
-        ])
-
         chat.onReplyEnded = { [weak self] in
             guard let self else { return }
             // Seen as it arrived if the notch was open.
@@ -112,7 +116,7 @@ final class NotchWindowController {
         // The closed preview widens and narrows with a spring of its own.
         // The closed preview springs as it comes and goes. With the notch open, the same updates
         // (a live session's next step, a reply finishing) apply at once: animating them made the
-        // open pages cross-fade their whole content on every update.
+        // open notch cross-fade its whole content on every update.
         chat.onPreviewChange = { change in
             if model.isOpen { change() } else { withAnimation(NotchMotion.preview, change) }
         }
@@ -136,28 +140,6 @@ final class NotchWindowController {
                     self.setOpen(!self.model.isOpen)
                 }
             }
-        }
-        // Development aid: `NOTCHY_DROPDOWN=agent|model|folder|more` opens that header picker.
-        switch ProcessInfo.processInfo.environment["NOTCHY_DROPDOWN"] {
-        case "model": Task { @MainActor [weak self] in try? await Task.sleep(for: .seconds(3)); self?.model.toggleDropdown(.model) }
-        case "folder": Task { @MainActor [weak self] in try? await Task.sleep(for: .seconds(3)); self?.model.toggleDropdown(.folder) }
-        case "more": Task { @MainActor [weak self] in try? await Task.sleep(for: .seconds(3)); self?.model.toggleDropdown(.more) }
-        case "agent": Task { @MainActor [weak self] in try? await Task.sleep(for: .seconds(3)); self?.model.toggleDropdown(.agent) }
-        default: break
-        }
-        // Development aid: `NOTCHY_PAGE=history|folders|live|live-detail` opens on that page.
-        switch ProcessInfo.processInfo.environment["NOTCHY_PAGE"] {
-        case "history": model.page = .history(folder: nil)
-        case "live": model.page = .live
-        case "live-detail":
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(2.5))
-                guard let self, let first = self.model.chat.live.sessions.first else { return }
-                self.model.page = .liveSession(first.id)
-                self.model.onShapeChange?()
-            }
-        case "folders": model.page = .folders
-        default: break
         }
 
         // Global monitors see the pointer while other apps are frontmost (no Accessibility
@@ -267,7 +249,6 @@ final class NotchWindowController {
     }
 
     func stop() {
-        hotKeys?.deactivate()
         voiceHotKey?.deactivate()
         eventMonitors.forEach(NSEvent.removeMonitor)
         eventMonitors.removeAll()
@@ -295,6 +276,8 @@ final class NotchWindowController {
         let shapeSize = model.shapeSize
         updateHitTesting(pointer: pointer, shapeSize: shapeSize)
         var target = model.geometry.wantsOpen(pointer: pointer, isOpen: model.isOpen, shapeSize: shapeSize)
+        // The pointer has reached a notch opened from the side dock: from here on, leaving closes it.
+        if model.isOpen, target { awaitPointerUntil = .distantPast }
         // The closed notch swells as soon as the pointer touches it, before it opens.
         let hovering = !model.isOpen && target
         // Dragging something onto the notch always opens it, to be dropped in.
@@ -308,9 +291,10 @@ final class NotchWindowController {
         }
         // The pointer leaving closes it, even mid-typing (what was typed is kept). It stays open
         // only while NOTCHY's own file picker or a menu is up, and briefly after files are attached.
-        // It also stays open while you're talking to it.
+        // It also stays open while you're talking to it, and while it waits for the pointer to come
+        // over from the side dock.
         if model.isOpen, menuIsOpen || pinnedOpen || model.chat.isShowingPicker || model.chat.voice.isListening
-            || Date.now < holdOpenUntil { target = true }
+            || Date.now < holdOpenUntil || awaitsPointer { target = true }
 
         guard target != model.isOpen else {
             cancelPendingTransition()
@@ -354,14 +338,33 @@ final class NotchWindowController {
         }
     }
 
+    /// Opens the notch on a chat chosen in the side dock, ready to type in. The pointer is still at
+    /// the screen's edge: the notch waits a few seconds for it, then follows it as usual.
+    func openOnChat() {
+        let isNewChat = model.chat.current == nil
+        awaitPointerUntil = .now.addingTimeInterval(6)
+        setOpen(true)
+        // Opening an empty notch joins a session working elsewhere; New chat was asked for instead.
+        if isNewChat { model.chat.newConversation() }
+        panel.makeKey()
+        model.inputFocusRequest += 1
+        Task { @MainActor [weak self] in
+            // Taking the keyboard selects the whole input: put the cursor after an unsent draft, so
+            // typing adds to it rather than replacing it.
+            try? await Task.sleep(for: .milliseconds(60))
+            guard let self else { return }
+            if self.model.isOpen, let editor = self.panel.firstResponder as? NSTextView { editor.moveToEndOfDocument(nil) }
+            try? await Task.sleep(for: .seconds(6))
+            self.pointerMoved()
+        }
+    }
+
     func close() { setOpen(false) }
 
     /// ⌃⌥V: opens the notch on the chat, wherever the pointer is, and listens; the message is sent
     /// when you stop talking. Pressed again while listening, it sends at once.
     private func voiceCommand() {
         if !model.chat.voice.isListening {
-            if model.dropdown != nil { model.closeDropdown() }
-            if model.page != .chat { model.showChat() }
             holdOpenUntil = .now.addingTimeInterval(3)
             setOpen(true)
         } else {
@@ -385,12 +388,8 @@ final class NotchWindowController {
         }
         swipeTravel = 0
         updateHitTesting()
-        if open {
-            if settings.pageShortcuts { hotKeys?.activate() }
-        } else {
-            hotKeys?.deactivate()
-            model.page = .chat // Next time it opens on the chat.
-            model.dropdown = nil
+        if !open {
+            awaitPointerUntil = .distantPast
             model.chat.stashDraft() // Whatever was typed is kept, even across a restart.
         }
         if open {
@@ -402,6 +401,7 @@ final class NotchWindowController {
             panel.orderOut(nil)
             panel.orderFrontRegardless()
         }
+        onOpenChange?(open)
     }
 
     // MARK: - Mouse
@@ -444,7 +444,6 @@ final class NotchWindowController {
             setOpen(true)
             Haptics.play(settings)
         }
-        if model.dropdown != nil { model.closeDropdown() }
         updateHitTesting()
     }
 
@@ -463,7 +462,6 @@ final class NotchWindowController {
     private func dropped(_ pasteboard: NSPasteboard) -> Bool {
         defer { endDrag() }
         guard model.chat.agent != nil else { return false }
-        model.showChat()
         return model.chat.attachDropped(from: pasteboard)
     }
 

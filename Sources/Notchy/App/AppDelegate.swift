@@ -9,6 +9,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var chat = ChatController(store: agents, runtime: runtime)
     private lazy var menuBar = MenuBarController(store: agents, preferences: preferences, chat: chat)
     private var notch: NotchWindowController?
+    /// The tab on the right edge of the screen: everything that isn't the chat.
+    private var sideDock: SideDockController?
     /// Turns SIGTERM (`kill`, logout, system shutdown) into a normal quit, so agents are stopped and
     /// pending approvals are denied instead of being left running.
     private var terminationSignal: DispatchSourceSignal?
@@ -23,12 +25,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let controller = NotchWindowController(chat: chat, settings: preferences) { [weak self] in
             self?.menuBar.show()
         }
-        controller.start()
         notch = controller
+        // The side dock: past chats, folders, live sessions, the agent and its model. What's chosen
+        // there opens in the notch.
+        let dock = SideDockController(chat: chat, settings: preferences) { [weak self] in self?.menuBar.show() }
+        dock.model.onOpenChat = { [weak controller] in controller?.openOnChat() }
+        controller.onOpenChange = { [weak dock] isOpen in dock?.notchChanged(isOpen: isOpen) }
+        controller.start()
+        dock.start()
+        sideDock = dock
         // The menu bar icon: the panel with status, switches and settings. Created now, so the
         // icon is there from launch.
         menuBar.openNotch = { [weak controller] in controller?.openFromMenuBar() }
-        menuBar.closeNotch = { [weak controller] in controller?.close() }
+        menuBar.closeNotch = { [weak controller, weak dock] in
+            controller?.close()
+            dock?.close()
+        }
 
         // Development aid: `NOTCHY_SETTINGS=1` opens the menu bar panel at launch.
         if ProcessInfo.processInfo.environment["NOTCHY_SETTINGS"] != nil {
@@ -63,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         notch?.stop()
+        sideDock?.stop()
         chat.stashDraft()  // Keep whatever was typed for next time.
         approvals.stop()  // Answer anything still waiting (deny), then close the broker.
         chat.stopAll()    // Don't leave agent processes running after NOTCHY quits.

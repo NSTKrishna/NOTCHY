@@ -2,129 +2,74 @@ import AppKit
 import SwiftUI
 import NotchyCore
 
-// MARK: - Header button
-
-/// The header's Live button, with how many sessions are working anywhere.
-struct LiveButton: View {
-    @Environment(\.notchTheme) private var theme
-    let model: NotchViewModel
-
-    var body: some View {
-        let count = model.chat.workingCount
-        CircleIconButton(systemImage: "dot.radiowaves.left.and.right", help: "Live sessions  ⌥L",
-                         isSelected: model.page.isLive) {
-            model.toggle(.live)
-        }
-        .overlay(alignment: .topTrailing) {
-            if count > 0 {
-                Text("\(count)")
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                    .foregroundStyle(theme.onAccent)
-                    .padding(.horizontal, 4)
-                    .frame(minWidth: 15, minHeight: 15)
-                    .background(Capsule().fill(theme.accent))
-                    .overlay(Capsule().strokeBorder(Color.black, lineWidth: 1.5))
-                    .offset(x: 4, y: -3)
-                    .transition(.scale(scale: 0.4).combined(with: .opacity))
-                    .allowsHitTesting(false)
-            }
-        }
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: count)
-    }
-}
-
 // MARK: - Page
 
-/// ⌥L: every session working now, in NOTCHY and anywhere else on this Mac, then ones that just
-/// finished. Choosing one follows it step by step.
+/// The dock's Live page: every session working now, in Perch and anywhere else on this Mac, then
+/// ones that just finished. Choosing one follows it step by step.
 struct LivePageView: View {
     @Environment(\.notchTheme) private var theme
-    let model: NotchViewModel
+    let model: SideDockModel
 
     private var chat: ChatController { model.chat }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            titleRow
-                .frame(height: NotchViewModel.Layout.pageTitleHeight)
-
-            ScrollView(.vertical, showsIndicators: false) {
-                Group {
-                    if case let .liveSession(id) = model.page {
-                        if let session = chat.live.session(id: id) {
-                            LiveSessionDetail(model: model, session: session)
-                        } else {
-                            LiveEmptyMessage(title: "That session is no longer active",
-                                             detail: "Finished sessions stay here for ten minutes. Past ones are in History (⌥A).")
-                        }
+        if case let .liveSession(id) = model.page {
+            VStack(alignment: .leading, spacing: 6) {
+                backRow
+                page {
+                    if let session = chat.live.session(id: id) {
+                        LiveSessionDetail(model: model, session: session)
                     } else {
-                        // Sessions joining or leaving the list slide in and out.
-                        LiveList(model: model)
-                            .animation(.spring(response: 0.36, dampingFraction: 0.86), value: chat.live.sessions.map(\.id))
+                        LiveEmptyMessage(title: "That session is no longer active",
+                                         detail: "Finished sessions stay here for ten minutes. Past ones are in Chats.")
                     }
                 }
-                .padding(.bottom, 6)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                    guard abs(height - model.livePageContentHeight) > 0.5 else { return }
-                    withAnimation(NotchMotion.resize) { model.livePageContentHeight = height }
-                    model.onShapeChange?()
-                }
+                // Following one session, the newest step stays in view as more arrive; a short one
+                // still starts at the top.
+                .defaultScrollAnchor(.bottom)
+                .defaultScrollAnchor(.top, for: .alignment)
             }
-            // Following one session, the newest step stays in view as more arrive.
-            .defaultScrollAnchor(model.page == .live ? .top : .bottom)
-            .frame(height: model.livePageHeight)
-            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.92),
-                                         .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+        } else {
+            page {
+                // Sessions joining or leaving the list slide in and out.
+                LiveList(model: model)
+                    .animation(.spring(response: 0.36, dampingFraction: 0.86), value: chat.live.sessions.map(\.id))
+            }
         }
     }
 
-    private var titleRow: some View {
-        HStack(spacing: 8) {
-            Button {
-                if case .liveSession = model.page {
-                    withAnimation(NotchMotion.resize) { model.page = .live }
-                } else {
-                    model.showChat()
-                }
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 11, weight: .semibold))
-                    .frame(width: 22, height: 22)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(theme.secondaryText)
-            .help(model.page == .live ? "Back to chat" : "All live sessions")
-
-            Text(model.page == .live ? "Live" : "Session")
-                .font(.system(size: 14, weight: .semibold, design: theme.proseDesign))
-                .foregroundStyle(theme.primaryText)
-
-            let working = chat.workingCount
-            if working > 0 {
-                HStack(spacing: 5) {
-                    Circle().fill(Color.green).frame(width: 6, height: 6)
-                    Text("\(working) working")
-                }
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(theme.secondaryText)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(Color.white.opacity(0.07)))
-                .transition(.opacity)
-            }
-
-            Spacer()
-            Text("⌥L")
-                .font(.system(size: 11, weight: .medium, design: .rounded))
-                .foregroundStyle(theme.tertiaryText)
+    /// A list that fills the dock and fades out at its bottom edge.
+    private func page(@ViewBuilder content: () -> some View) -> some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            content().padding(.bottom, PageFade.height)
         }
+        .frame(maxHeight: .infinity)
+        .mask(PageFade())
+    }
+
+    private var backRow: some View {
+        Button {
+            model.show(.live)
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 10, weight: .semibold))
+                Text("All live sessions")
+                    .font(.system(size: 11, weight: .medium))
+            }
+            .foregroundStyle(theme.secondaryText)
+            .padding(.horizontal, 4)
+            .frame(height: 22)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Back to all live sessions")
     }
 }
 
 private struct LiveList: View {
     @Environment(\.notchTheme) private var theme
-    let model: NotchViewModel
+    let model: SideDockModel
 
     private var chat: ChatController { model.chat }
 
@@ -134,7 +79,7 @@ private struct LiveList: View {
         VStack(alignment: .leading, spacing: 6) {
             if !model.settings.followOutsideSessions {
                 LiveEmptyMessage(title: "Following sessions elsewhere is off",
-                                 detail: "Turn on “Follow Sessions Everywhere” in Settings → Notch to see Claude Code and Codex sessions from your terminal and editors here.")
+                                 detail: "Turn on “Follow everywhere” in Settings to see Claude Code and Codex sessions from your terminal and editors here.")
             } else if own.isEmpty, sessions.isEmpty {
                 LiveEmptyMessage(title: "Nothing running right now",
                                  detail: "Start Claude Code or Codex anywhere (a terminal, VS Code, their apps) and it shows up here as it works.")
@@ -149,7 +94,7 @@ private struct LiveList: View {
                                 project: conversation.workingDirectory.lastPathComponent, host: "Perch",
                                 lastEvent: conversation.updated, settings: model.settings) {
                             chat.open(conversation)
-                            model.showChat()
+                            model.openChat()
                         }
                     }
                 }
@@ -174,7 +119,7 @@ private struct LiveList: View {
                 stepStarted: session.stepStarted, turnStarted: session.turnStarted,
                 project: session.projectName, host: session.host, lastEvent: session.lastEvent,
                 settings: model.settings) {
-            withAnimation(NotchMotion.resize) { model.page = .liveSession(session.id) }
+            model.show(.liveSession(session.id))
         }
         .transition(.asymmetric(insertion: .move(edge: .top).combined(with: .opacity), removal: .opacity))
     }
@@ -234,11 +179,13 @@ private struct LiveRow: View {
                             Text(timeLabel(activity: activity, now: context.date))
                                 .font(.system(size: 11, weight: .medium))
                                 .monospacedDigit()
+                                .fixedSize()
                                 .foregroundStyle(turn.phase.isActive ? color : theme.tertiaryText)
                         }
                         HStack(spacing: 6) {
                             Text(activity.label)
                                 .font(.system(size: 11.5, weight: .semibold))
+                                .fixedSize()
                                 .foregroundStyle(color)
                             Text(activity.detail + (activity.meta.map { " · \($0)" } ?? ""))
                                 .font(.system(size: 11.5))
@@ -314,7 +261,7 @@ private struct StatusDot: View {
 /// A session followed live: what was asked, each step as it happens, and the reply so far.
 private struct LiveSessionDetail: View {
     @Environment(\.notchTheme) private var theme
-    let model: NotchViewModel
+    let model: SideDockModel
     let session: LiveSession
 
     private var chat: ChatController { model.chat }
@@ -333,7 +280,7 @@ private struct LiveSessionDetail: View {
                     .padding(.vertical, 8)
                     .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(theme.raised))
                     .frame(maxWidth: .infinity, alignment: .trailing)
-                    .padding(.leading, 60)
+                    .padding(.leading, 36)
             }
 
             if !session.turn.steps.isEmpty {
@@ -366,40 +313,56 @@ private struct LiveSessionDetail: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let activity = NotchActivity.from(session.turn, stepStarted: session.stepStarted, now: context.date)
             let color = sessionTheme.activityColor(activity.kind)
-            HStack(spacing: 10) {
+            // The status goes under the title rather than beside it, so neither crowds out the other.
+            HStack(alignment: .top, spacing: 10) {
                 if let agent = chat.detectedAgent(id: session.agentID) { AgentIcon(agent: agent, size: 28) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(session.title ?? session.turn.prompt)
                         .font(.system(size: 13.5, weight: .semibold))
-                        .lineLimit(1)
-                    Text([session.projectName, session.host].compactMap { $0 }.joined(separator: " · "))
-                        .font(.system(size: 11))
-                        .foregroundStyle(theme.tertiaryText)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                Spacer(minLength: 8)
-                HStack(spacing: 6) {
-                    if session.isLive(at: context.date) { PixelGrid(color: color, size: 10) }
-                    Text(activity.label)
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(color)
-                    if session.isLive(at: context.date), let start = session.turnStarted {
-                        Text(LiveTime.elapsed(since: start, now: context.date))
+                        .lineLimit(2)
+                    if let place = [session.projectName, session.host].compactMap({ $0 }).joined(separator: " · ").nilIfEmpty {
+                        Text(place)
                             .font(.system(size: 11))
-                            .monospacedDigit()
-                            .foregroundStyle(theme.secondaryText)
+                            .foregroundStyle(theme.tertiaryText)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
                     }
+                    HStack(spacing: 6) {
+                        if session.isLive(at: context.date) { PixelGrid(color: color, size: 10) }
+                        Text(activity.label)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(color)
+                        if session.isLive(at: context.date), let start = session.turnStarted {
+                            Text(LiveTime.elapsed(since: start, now: context.date))
+                                .font(.system(size: 11))
+                                .monospacedDigit()
+                                .foregroundStyle(theme.secondaryText)
+                        }
+                    }
+                    .fixedSize()
+                    .padding(.horizontal, 9)
+                    .frame(height: 24)
+                    .background(Capsule().fill(color.opacity(0.14)))
+                    .padding(.top, 5)
                 }
-                .padding(.horizontal, 9)
-                .frame(height: 24)
-                .background(Capsule().fill(color.opacity(0.14)))
+                Spacer(minLength: 0)
             }
         }
     }
 
     private var actions: some View {
-        HStack(spacing: 8) {
+        // The main action leads; the others follow, on a second line where there's no room.
+        FlowLayout(spacing: 8, lineSpacing: 8) {
+            ActionPill(title: "Continue Here", systemImage: "arrow.turn.down.right", prominent: true) {
+                chat.openSession(AgentSessionSummary(id: session.id, agentID: session.agentID,
+                                                     title: session.title ?? session.turn.prompt,
+                                                     workingDirectory: session.workingDirectory,
+                                                     updated: session.lastEvent, path: session.path))
+                model.openChat()
+            }
+            .disabled(chat.isRunning)
+            .help(session.isLive() ? "Continue this session in the notch; it keeps running in \(session.host ?? "its app") too"
+                                   : "Continue this session in the notch")
             if let app = HostApp(host: session.host) {
                 ActionPill(title: "Open \(app.name)", systemImage: "arrow.up.forward.app") {
                     app.open(folder: session.workingDirectory)
@@ -410,23 +373,12 @@ private struct LiveSessionDetail: View {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: folder)])
                 }
             }
-            Spacer()
-            ActionPill(title: "Continue Here", systemImage: "arrow.turn.down.right", prominent: true) {
-                chat.openSession(AgentSessionSummary(id: session.id, agentID: session.agentID,
-                                                     title: session.title ?? session.turn.prompt,
-                                                     workingDirectory: session.workingDirectory,
-                                                     updated: session.lastEvent, path: session.path))
-                model.showChat()
-            }
-            .disabled(chat.isRunning)
-            .help(session.isLive() ? "Continue this session in the notch; it keeps running in \(session.host ?? "its app") too"
-                                   : "Continue this session in the notch")
         }
         .padding(.top, 2)
     }
 }
 
-/// The app a session runs in, when NOTCHY can bring it forward.
+/// The app a session runs in, when Perch can bring it forward.
 private struct HostApp {
     let name: String
     let bundleID: String
@@ -498,8 +450,8 @@ private struct LiveEmptyMessage: View {
                 .font(.system(size: 11.5))
                 .foregroundStyle(theme.secondaryText)
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: 380)
         }
+        .padding(.horizontal, 12)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 26)
     }

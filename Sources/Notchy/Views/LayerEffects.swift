@@ -243,9 +243,11 @@ final class ShimmerTextView: NSView {
 struct ActivitySpinner: View {
     let color: Color
     var size: CGFloat = 12
+    /// The ring's thickness; by default it goes with the size.
+    var lineWidth: CGFloat?
 
     var body: some View {
-        SpinnerLayer(color: NSColor(color), size: size)
+        SpinnerLayer(color: NSColor(color), size: size, lineWidth: lineWidth ?? max(1.6, size / 6.5))
             .frame(width: size, height: size)
             .allowsHitTesting(false)
     }
@@ -254,11 +256,12 @@ struct ActivitySpinner: View {
 private struct SpinnerLayer: NSViewRepresentable {
     let color: NSColor
     let size: CGFloat
+    let lineWidth: CGFloat
 
     func makeNSView(context: Context) -> SpinnerView { SpinnerView() }
 
     func updateNSView(_ view: SpinnerView, context: Context) {
-        view.configure(color: color, size: size)
+        view.configure(color: color, size: size, lineWidth: lineWidth)
     }
 }
 
@@ -284,10 +287,9 @@ final class SpinnerView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    func configure(color: NSColor, size: CGFloat) {
+    func configure(color: NSColor, size: CGFloat, lineWidth line: CGFloat) {
         if size != self.size {
             self.size = size
-            let line = max(1.6, size / 6.5)
             let bounds = CGRect(x: 0, y: 0, width: size, height: size)
             let path = CGPath(ellipseIn: bounds.insetBy(dx: line / 2, dy: line / 2), transform: nil)
             CATransaction.begin()

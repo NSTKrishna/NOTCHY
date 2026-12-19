@@ -2,61 +2,6 @@ import AppKit
 import SwiftUI
 import NotchyCore
 
-// MARK: - Header chips
-
-/// A rounded chip in the notch's header ("Opus 5.5 · High ⌄", "📁 NOTCHY ⌄"). Same height and
-/// centre line as the round buttons on the right, so the header reads as one row.
-struct HeaderChip: View {
-    @Environment(\.notchTheme) private var theme
-    var systemImage: String?
-    let title: String
-    var detail: String?
-    let isOpen: Bool
-    var maxTitleWidth: CGFloat = 120
-    let action: () -> Void
-    @StateObject private var hover = HoverState()
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 5) {
-                if let systemImage {
-                    Image(systemName: systemImage)
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(theme.secondaryText)
-                }
-                Text(title)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(theme.primaryText.opacity(0.92))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: maxTitleWidth, alignment: .leading)
-                    .fixedSize(horizontal: true, vertical: false)
-                if let detail {
-                    Text(detail)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(theme.secondaryText)
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .bold))
-                    .foregroundStyle(theme.secondaryText)
-                    .rotationEffect(.degrees(isOpen ? 180 : 0))
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 26)
-            .background(Capsule().fill(isOpen ? theme.accent.opacity(0.22)
-                                       : Color.white.opacity(hover.isHovering ? 0.12 : 0.07)))
-            .overlay(Capsule().strokeBorder(isOpen ? theme.accent.opacity(0.5) : Color.white.opacity(0.06)))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .onHover { hover.isHovering = $0 }
-        .animation(.easeOut(duration: 0.15), value: hover.isHovering)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isOpen)
-    }
-}
-
 // MARK: - Picker card
 
 /// The card a header chip opens: dark, themed, anchored under the header inside the notch.
@@ -168,72 +113,18 @@ struct PickerRow: View {
     }
 }
 
-// MARK: - More
-
-/// The ⋯ menu: pages, the project folder, Settings and Quit, as a card like the other pickers.
-struct MoreMenuCard: View {
-    let model: NotchViewModel
-    let openSettings: () -> Void
-
-    private var chat: ChatController { model.chat }
-
-    var body: some View {
-        let hasAgent = chat.agent != nil
-        PickerCard(width: 250) {
-            PickerRow(systemImage: "clock.arrow.circlepath", title: "History", shortcut: "⌥A",
-                      isSelected: { if case .history = model.page { true } else { false } }()) {
-                model.toggle(.history(folder: nil))
-            }
-            .disabled(!hasAgent)
-            .opacity(hasAgent ? 1 : 0.4)
-            PickerRow(systemImage: "folder", title: "Folders", shortcut: "⌥B", isSelected: model.page == .folders) {
-                model.toggle(.folders)
-            }
-            .disabled(!hasAgent)
-            .opacity(hasAgent ? 1 : 0.4)
-            PickerRow(systemImage: "dot.radiowaves.left.and.right", title: "Live Sessions", shortcut: "⌥L",
-                      isSelected: model.page.isLive) {
-                model.toggle(.live)
-            }
-            PickerRow(systemImage: model.settings.autoApprove ? "bolt.shield.fill" : "bolt.shield",
-                      title: "Auto-approve",
-                      subtitle: model.settings.autoApprove ? "On: agents run tools without asking" : "Off: agents ask first",
-                      isSelected: model.settings.autoApprove) {
-                model.settings.autoApprove.toggle()
-            }
-            MenuDivider()
-            PickerRow(systemImage: "folder.badge.plus", title: "Choose Project Folder…",
-                      subtitle: ExecutableSearchPath.abbreviatingHome(chat.projectFolder.path, home: NSHomeDirectory())) {
-                model.closeDropdown()
-                chat.chooseProjectFolder()
-            }
-            PickerRow(systemImage: "gearshape", title: "Settings…") {
-                model.closeDropdown()
-                openSettings()
-            }
-            MenuDivider()
-            PickerRow(systemImage: "power", title: "Quit Perch") { NSApp.terminate(nil) }
-        }
-    }
-}
-
-private struct MenuDivider: View {
-    var body: some View {
-        Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1).padding(.horizontal, 8).padding(.vertical, 4)
-    }
-}
-
 // MARK: - Agent
 
 /// Which agent the notch talks to: "Automatic" follows the one in use; picking one sticks.
 struct AgentPickerCard: View {
     @Environment(\.notchTheme) private var theme
     let chat: ChatController
+    let width: CGFloat
     let close: () -> Void
 
     var body: some View {
         let following = chat.pickedAgentID == nil
-        PickerCard(width: 286) {
+        PickerCard(width: width) {
             PickerSectionTitle(title: "Agent")
             PickerRow(leading: AnyView(AutomaticBadge()),
                       title: "Automatic",
@@ -281,12 +172,13 @@ struct ModelPickerCard: View {
     @Environment(\.notchTheme) private var theme
     let chat: ChatController
     let agent: DetectedAgent
+    let width: CGFloat
     let close: () -> Void
 
     var body: some View {
         let menu = chat.modelMenu(for: agent)
         let chosen = chat.model(for: agent)
-        PickerCard(width: 288) {
+        PickerCard(width: width) {
             PickerSectionTitle(title: "Model")
             PickerRow(title: "Default",
                       subtitle: menu.name(of: menu.defaultModelID).map { "\(agent.definition.name)'s default · \($0)" }
@@ -356,6 +248,7 @@ private struct EffortPill: View {
 struct FolderPickerCard: View {
     @Environment(\.notchTheme) private var theme
     let chat: ChatController
+    let width: CGFloat
     let close: () -> Void
 
     private var folders: [URL] {
@@ -364,7 +257,7 @@ struct FolderPickerCard: View {
     }
 
     var body: some View {
-        PickerCard(width: 330) {
+        PickerCard(width: width) {
             PickerSectionTitle(title: "Project folder")
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 2) {

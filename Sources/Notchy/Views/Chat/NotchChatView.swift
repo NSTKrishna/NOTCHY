@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 import NotchyCore
 
-/// The open notch: header beside the camera housing, the conversation, and the input.
+/// The open notch: header beside the camera housing, the conversation, and the input. Only the
+/// chat: everything around it is in the side dock.
 struct NotchChatView: View {
     @Environment(\.notchTheme) private var theme
     let model: NotchViewModel
@@ -13,69 +14,13 @@ struct NotchChatView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ChatHeader(model: model, openSettings: openSettings)
+            ChatHeader(model: model)
                 .frame(height: model.headerHeight)
-
-            if model.page.isLive {
-                LivePageView(model: model)
-                    .padding(.top, 2)
-                    .transition(.notchPage)
-                    .id("live")
-            } else if model.page != .chat, let agent = chat.agent {
-                // One view for both pages, so switching between them swaps only the list.
-                NotchPageView(model: model, agent: agent)
-                    .padding(.top, 2)
-                    .transition(.notchPage)
-                    .id("pages")
-            } else {
-                chatBody
-                    .transition(.notchPage)
-            }
-
+            chatBody
             Spacer(minLength: 0)
         }
         .padding(.horizontal, NotchViewModel.Layout.horizontalPadding)
         .foregroundStyle(theme.primaryText)
-        // A header picker, as a card over the content (which dims behind it).
-        .overlay(alignment: .topLeading) {
-            if let dropdown = model.dropdown, dropdown == .more || chat.agent != nil {
-                let anchor: UnitPoint = dropdown == .more ? .topTrailing : .topLeading
-                ZStack(alignment: .topLeading) {
-                    Rectangle()
-                        .fill(Color.black.opacity(0.5))
-                        .padding(.top, model.headerHeight)
-                        .contentShape(Rectangle())
-                        .onTapGesture { model.closeDropdown() }
-                    Group {
-                        switch (dropdown, chat.agent) {
-                        case (.more, _): MoreMenuCard(model: model, openSettings: openSettings)
-                        case (.agent, _): AgentPickerCard(chat: chat, close: model.closeDropdown)
-                        case let (.model, agent?): ModelPickerCard(chat: chat, agent: agent, close: model.closeDropdown)
-                        case (.folder, _): FolderPickerCard(chat: chat, close: model.closeDropdown)
-                        default: EmptyView()
-                        }
-                    }
-                    // Its own height, whatever room the notch has now, so the notch can grow to fit it.
-                    .fixedSize(horizontal: false, vertical: true)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                        withAnimation(NotchMotion.resize) { model.dropdownHeight = height }
-                        model.onShapeChange?()
-                    }
-                    .padding(.top, model.headerHeight + 4)
-                    // Under the control that opened it: the logo for the agent card, past it for
-                    // model and folder.
-                    .padding(.leading, dropdown == .agent ? NotchViewModel.Layout.horizontalPadding
-                             : (dropdown == .model || dropdown == .folder ? 30 : 0))
-                    .padding(.trailing, dropdown == .more ? NotchViewModel.Layout.horizontalPadding : 0)
-                    .frame(maxWidth: .infinity, alignment: dropdown == .more ? .trailing : .leading)
-                    .transition(.asymmetric(
-                        insertion: .scale(scale: 0.92, anchor: anchor).combined(with: .opacity)
-                            .animation(.spring(response: 0.3, dampingFraction: 0.82)),
-                        removal: .opacity.animation(.easeOut(duration: 0.12))))
-                }
-                .transition(.opacity)
-            }
-        }
         // While files are dragged over it, the notch says it will take them.
         .overlay {
             if model.isDropTargeted {
@@ -101,7 +46,8 @@ struct NotchChatView: View {
                 if chat.agent == nil {
                     ChooseAgentPrompt(openSettings: openSettings)
                 } else {
-                    Composer(chat: chat, settings: model.settings, dismiss: dismiss)
+                    Composer(chat: chat, settings: model.settings, focusRequest: model.inputFocusRequest,
+                             dismiss: dismiss)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -115,125 +61,55 @@ struct NotchChatView: View {
 
 // MARK: - Header
 
-/// Left: the agent switcher (its logo), model and project folder.
-/// Right: new chat, History (⌥A), Folders (⌥B), more.
+/// Left of the camera housing: the agent's logo and the conversation's title. Right of it: what
+/// the agent is doing, just as the closed notch shows it, or nothing while it's idle. Everything
+/// else (past chats, folders, the agent and its model) lives in the side dock.
 private struct ChatHeader: View {
     @Environment(\.notchTheme) private var theme
     let model: NotchViewModel
-    let openSettings: () -> Void
 
     private var chat: ChatController { model.chat }
 
+    /// The turn under way in the conversation on screen, whether Perch runs it or another app does.
+    private var activeTurn: AgentTurn? {
+        if let turn = chat.latestTurn, turn.phase.isActive { return turn }
+        if let turn = chat.currentOutsideSession?.turn, turn.phase.isActive { return turn }
+        return nil
+    }
+
     var body: some View {
+        // Only while open: closed, the preview has a loader of its own, and this one would turn unseen.
+        let activity = model.isOpen ? activeTurn.map { NotchActivity.from($0) } : nil
         HStack(spacing: 0) {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 if let agent = chat.agent {
-                    AgentSwitcher(model: model, agent: agent)
-                    HeaderChip(title: chat.modelLabel(for: agent),
-                               detail: chat.effort(for: agent).map { "· " + AgentModels.effortName($0) },
-                               isOpen: model.dropdown == .model, maxTitleWidth: 96) {
-                        model.toggleDropdown(.model)
-                    }
-                    .help("Model and effort")
-                    ViewThatFits(in: .horizontal) {
-                        HeaderChip(systemImage: "folder", title: chat.projectFolder.lastPathComponent,
-                                   isOpen: model.dropdown == .folder, maxTitleWidth: 90) {
-                            model.toggleDropdown(.folder)
-                        }
-                        HeaderChip(systemImage: "folder", title: "", isOpen: model.dropdown == .folder, maxTitleWidth: 0) {
-                            model.toggleDropdown(.folder)
-                        }
-                    }
-                    .help("Working in \(ExecutableSearchPath.abbreviatingHome(chat.projectFolder.path, home: NSHomeDirectory()))")
+                    AgentIcon(agent: agent, size: 20)
+                        .help(agent.definition.name)
+                    Text(chat.current?.title ?? "New chat")
+                        .font(.system(size: 13, weight: .semibold))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 } else {
                     StatusOrb(size: 12)
                     Text("Perch")
                         .font(.system(size: 15, weight: .semibold, design: .serif))
                 }
             }
+            .padding(.trailing, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Color.clear.frame(width: model.geometry.closedSize.width + 4) // Camera housing.
 
-            HStack(spacing: 7) {
-                LiveButton(model: model)
-                CircleIconButton(systemImage: "square.and.pencil", help: "New chat") {
-                    chat.newConversation()
-                    model.showChat()
-                }
-                .disabled(chat.current == nil && model.page == .chat)
-                .opacity(chat.current == nil && model.page == .chat ? 0.45 : 1)
-                CircleIconButton(systemImage: "clock.arrow.circlepath", help: "History  ⌥A",
-                                 isSelected: { if case .history = model.page { true } else { false } }()) {
-                    model.toggle(.history(folder: nil))
-                }
-                .disabled(chat.agent == nil)
-                CircleIconButton(systemImage: "folder", help: "Folders  ⌥B", isSelected: model.page == .folders) {
-                    model.toggle(.folders)
-                }
-                .disabled(chat.agent == nil)
-                CircleIconButton(systemImage: "ellipsis", help: "More", isSelected: model.dropdown == .more) {
-                    model.toggleDropdown(.more)
+            HStack(spacing: 0) {
+                if let activity {
+                    CompactStatus(activity: activity, color: theme.activityColor(activity.kind), isWorking: true)
+                        .transition(.opacity)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
+            .animation(.easeOut(duration: 0.18), value: activity == nil)
         }
         .padding(.top, 2)
-    }
-}
-
-/// The agent's logo, which opens the agent picker when there's more than one. By default the
-/// notch follows whichever agent is most active; picking one sticks until "Automatic".
-private struct AgentSwitcher: View {
-    @Environment(\.notchTheme) private var theme
-    let model: NotchViewModel
-    let agent: DetectedAgent
-    @StateObject private var hover = HoverState()
-
-    private var chat: ChatController { model.chat }
-
-    var body: some View {
-        let canSwitch = chat.availableAgents.count > 1
-        let isOpen = model.dropdown == .agent
-        Button { model.toggleDropdown(.agent) } label: {
-            HStack(spacing: 4) {
-                AgentIcon(agent: agent, size: 20)
-                    .modifier(Breathing(active: chat.isRunning))
-                if canSwitch {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(theme.secondaryText.opacity(hover.isHovering || isOpen ? 1 : 0.7))
-                        .rotationEffect(.degrees(isOpen ? 180 : 0))
-                }
-            }
-            .padding(.leading, 3)
-            .padding(.trailing, canSwitch ? 7 : 3)
-            .frame(height: 26)
-            .background(Capsule().fill(isOpen ? theme.accent.opacity(0.22)
-                                       : (hover.isHovering ? Color.white.opacity(0.12) : .clear)))
-            .overlay(Capsule().strokeBorder(isOpen ? theme.accent.opacity(0.5) : .clear))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .onHover { hover.isHovering = $0 }
-        .disabled(!canSwitch)
-        .animation(.easeOut(duration: 0.15), value: hover.isHovering)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isOpen)
-        .help(canSwitch ? "\(agent.definition.name): switch agent" : agent.definition.name)
-    }
-}
-
-/// A gentle pulse while the agent works.
-private struct Breathing: ViewModifier {
-    let active: Bool
-
-    func body(content: Content) -> some View {
-        TimelineView(.animation(minimumInterval: 1 / 20, paused: !active)) { context in
-            let phase = active ? (sin(context.date.timeIntervalSinceReferenceDate * 3.2) + 1) / 2 : 1
-            content
-                .opacity(active ? 0.65 + 0.35 * phase : 1)
-                .scaleEffect(active ? 0.94 + 0.06 * phase : 1)
-        }
     }
 }
 
@@ -244,6 +120,7 @@ private struct Composer: View {
     @Environment(\.notchTheme) private var theme
     let chat: ChatController
     let settings: NotchSettings
+    let focusRequest: Int
     let dismiss: () -> Void
 
     var body: some View {
@@ -269,7 +146,7 @@ private struct Composer: View {
                 LiveTargetLine(session: live)
                     .transition(.opacity)
             }
-            InputBar(chat: chat, settings: settings, dismiss: dismiss)
+            InputBar(chat: chat, settings: settings, focusRequest: focusRequest, dismiss: dismiss)
         }
     }
 }
@@ -278,6 +155,7 @@ private struct InputBar: View {
     @Environment(\.notchTheme) private var theme
     let chat: ChatController
     let settings: NotchSettings
+    let focusRequest: Int
     let dismiss: () -> Void
     @FocusState private var focused: Bool
 
@@ -314,6 +192,7 @@ private struct InputBar: View {
         .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(theme.hairline))
         .contentShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
         .onTapGesture { focused = true }
+        .onChange(of: focusRequest) { focused = true }
     }
 
     private var textRow: some View {
@@ -449,7 +328,7 @@ private struct DropHint: View {
 }
 
 /// Auto-approve, in the input bar: off, agents ask before running tools; on (lit, labelled
-/// "Auto"), they don't. The same switch as in Settings and the ⋯ menu.
+/// "Auto"), they don't. The same switch as in Settings.
 private struct AutoApproveButton: View {
     @Environment(\.notchTheme) private var theme
     @Bindable var settings: NotchSettings

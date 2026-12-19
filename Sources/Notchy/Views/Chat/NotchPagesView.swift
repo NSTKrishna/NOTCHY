@@ -1,96 +1,81 @@
 import SwiftUI
 import NotchyCore
 
-/// The History (⌥A) and Folders (⌥B) pages, shown in place of the chat.
+/// The dock's Chats and Folders pages: the agent's past sessions, and the folders it has worked in.
+/// The dock's tabs above say which one this is.
 struct NotchPageView: View {
     @Environment(\.notchTheme) private var theme
-    let model: NotchViewModel
+    let model: SideDockModel
     let agent: DetectedAgent
 
     private var chat: ChatController { model.chat }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            titleRow
-                .frame(height: NotchViewModel.Layout.pageTitleHeight)
+        VStack(alignment: .leading, spacing: 6) {
+            if case let .history(folder?) = model.page {
+                filterRow(folder: folder)
+            }
 
             ScrollView(.vertical, showsIndicators: false) {
                 Group {
                     switch model.page {
                     case let .history(folder): HistoryList(model: model, agent: agent, folder: folder)
                     case .folders: FolderList(model: model, agent: agent)
-                    case .chat, .live, .liveSession: EmptyView()
+                    case .live, .liveSession: EmptyView()
                     }
                 }
-                .padding(.bottom, 4)
+                .padding(.bottom, PageFade.height)
             }
-            .frame(height: NotchViewModel.Layout.maximumPageHeight)
-            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.92),
-                                         .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+            .frame(maxHeight: .infinity)
+            .mask(PageFade())
         }
-        .onAppear { chat.library.refresh(agent) }
+        // The agent can be switched with the list in view, so each one's sessions are read as it's shown.
+        .onChange(of: agent.id, initial: true) { chat.library.refresh(agent) }
     }
 
-    private var titleRow: some View {
-        HStack(spacing: 8) {
-            Button(action: model.showChat) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 11, weight: .semibold))
-                    .frame(width: 22, height: 22)
-                    .contentShape(Rectangle())
+    /// Filtered to one folder: which, and a way to see everything.
+    private func filterRow(folder: String) -> some View {
+        let name = (folder as NSString).lastPathComponent
+        return HStack(spacing: 8) {
+            Button {
+                model.show(.history(folder: nil))
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "folder").font(.system(size: 9))
+                    Text(name).lineLimit(1).truncationMode(.middle)
+                    Image(systemName: "xmark").font(.system(size: 7, weight: .bold))
+                }
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(theme.primaryText.opacity(0.8))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(theme.accent.opacity(0.18)))
+                .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .foregroundStyle(theme.secondaryText)
-            .help("Back to chat")
+            .help("Show all sessions")
+            .accessibilityLabel(Text("Sessions in \(name). Show all sessions"))
 
-            Text(title)
-                .font(.system(size: 14, weight: .semibold, design: theme.proseDesign))
-                .foregroundStyle(theme.primaryText)
-
-            if case let .history(folder?) = model.page {
-                // Filtered to one folder: show which, and a way to see everything.
-                Button {
-                    withAnimation(NotchMotion.resize) { model.page = .history(folder: nil) }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "folder").font(.system(size: 9))
-                        Text((folder as NSString).lastPathComponent).lineLimit(1)
-                        Image(systemName: "xmark").font(.system(size: 7, weight: .bold))
-                    }
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(theme.primaryText.opacity(0.8))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(theme.accent.opacity(0.18)))
-                }
-                .buttonStyle(.plain)
-                .help("Show all sessions")
-            }
-
-            Spacer()
+            Spacer(minLength: 0)
 
             if chat.library.loading.contains(agent.id) {
                 ProgressView().controlSize(.mini)
             }
-            Text(shortcut)
-                .font(.system(size: 11, weight: .medium, design: .rounded))
-                .foregroundStyle(theme.tertiaryText)
         }
+        .padding(.leading, 10)
     }
+}
 
-    private var title: String {
-        switch model.page {
-        case .history: "History"
-        case .folders: "Folders"
-        case .chat, .live, .liveSession: ""
-        }
-    }
+/// Fades a page's list out at the bottom edge. Lists leave `height` of room under their last row,
+/// so it can scroll clear of the fade.
+struct PageFade: View {
+    static let height: CGFloat = 24
 
-    private var shortcut: String {
-        switch model.page {
-        case .history: "⌥A"
-        case .folders: "⌥B"
-        case .chat, .live, .liveSession: ""
+    var body: some View {
+        VStack(spacing: 0) {
+            Color.black
+            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: Self.height)
         }
     }
 }
@@ -98,7 +83,7 @@ struct NotchPageView: View {
 /// Past sessions, newest first. Choosing one opens it in the chat, ready to continue.
 private struct HistoryList: View {
     @Environment(\.notchTheme) private var theme
-    let model: NotchViewModel
+    let model: SideDockModel
     let agent: DetectedAgent
     let folder: String?
 
@@ -117,14 +102,15 @@ private struct HistoryList: View {
                     let waiting = model.chat.runtime.approvals.pending(for: conversation.id.uuidString).count
                     PageRow(
                         title: conversation.title,
-                        detail: [conversation.agentName, activity?.label,
-                                 waiting > 0 ? "\(waiting) waiting for you" : nil,
+                        // What needs you comes first: a long line loses its middle.
+                        detail: [waiting > 0 ? "\(waiting) waiting for you" : nil,
+                                 conversation.agentName, activity?.label,
                                  conversation.workingDirectory.lastPathComponent].compactMap { $0 }.joined(separator: " · "),
                         systemImage: waiting > 0 ? "exclamationmark.bubble" : "bolt.horizontal.circle",
                         isCurrent: model.chat.current?.id == conversation.id
                     ) {
                         model.chat.open(conversation)
-                        model.showChat()
+                        model.openChat()
                     }
                 }
                 Text("Past sessions")
@@ -152,7 +138,7 @@ private struct HistoryList: View {
                         isCurrent: model.chat.current?.agentSessionID == session.id
                     ) {
                         model.chat.openSession(session)
-                        model.showChat()
+                        model.openChat()
                     }
                     .help(session.workingDirectory ?? session.title)
                 }
@@ -164,7 +150,7 @@ private struct HistoryList: View {
 /// Folders the agent has worked in. Choosing one makes it the project; the count opens its sessions.
 private struct FolderList: View {
     @Environment(\.notchTheme) private var theme
-    let model: NotchViewModel
+    let model: SideDockModel
     let agent: DetectedAgent
 
     var body: some View {
@@ -184,11 +170,11 @@ private struct FolderList: View {
                         systemImage: "folder",
                         isCurrent: model.chat.projectFolder.standardizedFileURL.path == folder.path,
                         trailing: AnyView(SessionCountButton(count: folder.sessionCount) {
-                            withAnimation(NotchMotion.resize) { model.page = .history(folder: folder.path) }
+                            model.show(.history(folder: folder.path))
                         })
                     ) {
                         model.chat.setProjectFolder(URL(fileURLWithPath: folder.path, isDirectory: true))
-                        model.showChat()
+                        model.openChat()
                     }
                     .help(folder.path)
                 }
@@ -226,7 +212,7 @@ private struct PageRow: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
-                    Spacer(minLength: 8)
+                    Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
             }
@@ -254,6 +240,7 @@ private struct SessionCountButton: View {
                 Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold))
             }
             .font(.system(size: 11, weight: .medium))
+            .fixedSize()
             .foregroundStyle(theme.secondaryText)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
@@ -261,6 +248,7 @@ private struct SessionCountButton: View {
         }
         .buttonStyle(.plain)
         .help("Sessions in this folder")
+        .accessibilityLabel(Text("\(count) sessions in this folder"))
     }
 }
 
@@ -272,6 +260,8 @@ private struct EmptyPageMessage: View {
         Text(text)
             .font(.system(size: 12))
             .foregroundStyle(theme.secondaryText)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 56)
     }
 }

@@ -298,7 +298,8 @@ final class ChatController {
     /// Switches the notch to `agent` (or back to following activity when `nil`).
     func switchAgent(to agent: DetectedAgent?) {
         pickedAgentID = agent?.id
-        if let current, current.agentID != (agent ?? store.mostActiveAgent)?.id, !isRunning {
+        // One that's working keeps going on its own; it stays listed under "Running now".
+        if let current, current.agentID != (agent ?? store.mostActiveAgent)?.id {
             newConversation()
         }
     }
@@ -306,7 +307,7 @@ final class ChatController {
     /// Opens a saved session in the notch, ready to continue. Chosen by the user, it also makes
     /// that agent the one the notch talks to; restored at launch, Automatic stays as it was.
     func openSession(_ session: AgentSessionSummary, pickingAgent: Bool = true) {
-        guard !isRunning, let agent = store.chatCapable.first(where: { $0.id == session.agentID }) else { return }
+        guard let agent = store.chatCapable.first(where: { $0.id == session.agentID }) else { return }
         if pickingAgent { pickedAgentID = agent.id }
         stashDraft()
         defer { restoreDraft() }
@@ -731,7 +732,7 @@ final class ChatController {
         defaults.set(url.path, forKey: Self.folderKey)
         defaults.set(recentFolders.map(\.path), forKey: Self.recentFoldersKey)
         // The agent's working folder is part of a conversation; a new folder means a new one.
-        if current != nil, !isRunning { newConversation() }
+        if current != nil { newConversation() }
     }
 
     // MARK: - Running

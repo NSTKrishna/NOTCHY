@@ -50,8 +50,8 @@ struct NotchPreviewView: View {
 }
 
 /// The right wing: a loader while the agent works (a mark once it's done) and one word. A new
-/// state cross-fades in place.
-private struct CompactStatus: View {
+/// state cross-fades in place. The open notch's header shows the same one.
+struct CompactStatus: View {
     let activity: NotchActivity
     let color: Color
     let isWorking: Bool
