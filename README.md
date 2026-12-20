@@ -10,7 +10,7 @@ switch between Claude Code and Codex sessions from there, without opening either
 **Status:**
 - Hover the notch and it opens into a chat with the coding agent **you're using**: one with a
   session running now (in a terminal or an editor), otherwise the one you used last. If several
-  are available, click the logo to switch. Type, press Return, and the answer streams in.
+  are available, click the agent's name to switch. Type, press Return, and the answer streams in.
 - Supported now: Claude Code and Codex, through their own command-line tools. No API keys
   are needed: each agent uses its own sign-in.
 
@@ -21,62 +21,60 @@ switch between Claude Code and Codex sessions from there, without opening either
 | Idle | The camera housing, nothing more |
 | Pointer touches it | The notch swells slightly at once, with a trackpad tap, then springs open after a short hover. There's no shadow or backdrop: just the black shape morphing. |
 | Two-finger swipe | Swipe down on the closed notch: it stretches like rubber, then pops open. Swipe up on the open notch's header to put it away. |
-| Open | Only the chat: the agent's logo and the chat's title, a loader with one word while it works, the conversation, and the input with auto-approve, voice, attach and send. Colours follow the agent: terracotta, cream and serif replies for Claude; indigo for Codex. |
+| Open | Only the chat: the agent's pet and the chat's title, a loader with one word while it works, the conversation, and the input with auto-approve, voice, attach and send. Colours follow the agent: terracotta, cream and serif replies for Claude; indigo for Codex. |
 | Answering | Your message, "Thinking…", each step the agent takes (reading files, running commands). The reply streams in as markdown, with code blocks you can copy. Afterwards the steps fold into "Thought process", with Copy and Regenerate. |
-| Closed while working | The agent's logo on one side of the camera, a loader and one word on the other ("Thinking", "Running", "Needs you"), then "Done" for a moment. |
+| Closed while working | The agent's pet, busy at it, on one side of the camera, a loader and one word on the other ("Thinking", "Running", "Needs you"), then "Done" for a moment. |
 
 ## The side dock
 
-A small black tab in the middle of the screen's right edge, with the logo of the agent you're using (Claude's on Claude, Codex's on Codex) and a loader around it while anything works. Rest the pointer on it, click it, or drag it out to the left. It holds everything that isn't the chat:
+A small black tab in the middle of the screen's right edge, with the pet of the agent you're using, at work while the agent is. Rest the pointer on it, click it, or drag it out to the left. It holds everything that isn't the chat:
 
 - **Top:** the agent (click to switch), New chat, Settings, and the model and effort.
-- **Chats, Folders, Live:** past sessions, the folders the agent has worked in (or any other, with Choose Folder…), and every session working now, each followed step by step.
+- **Chats:** every session working now, each followed step by step, then past ones.
+- **Folders:** the ones the agent has worked in, or any other with Choose Folder….
 
 Choosing a chat, or starting one, puts the dock away and opens the notch on it, ready to type.
 
 Details:
 - Click the input to type. While you type, the notch stays open. Click elsewhere or press Esc to put it away. Switching to another app or desktop closes it too.
 - **Model ⌄** picks the model and effort, applied from the next message. Claude Code offers its family aliases (Fable, Opus, Sonnet, Haiku). Codex lists the models in its own `models_cache.json`, and its default comes from `config.toml`.
-- **Logos** are read from software already installed: the Claude app or the Claude Code editor extension, and the Codex app. Perch bundles no brand artwork; anything else falls back to a plain tile.
+- **Pets.** Each agent is shown as its own pet: Claude's from the Claude Code editor extension, Codex's from the Codex app (the one you picked there, or your own in `~/.codex/pets`). They act out the session: busy while it works, asking when it needs your approval, pleased or sorry when it ends, and now and then a blink or a wave when nothing's on. They are read from software already installed; Perch bundles no artwork, and an agent without a pet shows its logo. Reduce Motion keeps them still.
 - **Folders** sets the folder a new chat works in: one the agent has used before, or any other with Choose Folder…. The input says which ("Ask anything in NOTCHY…").
-- **The agent logo ⌄** opens the agent picker: Automatic (follow the agent you're using) or a specific agent, each with what it's doing on this Mac ("2 sessions in VS Code", "Not running").
+- **The agent's name ⌄** opens the agent picker: Automatic (follow the agent you're using) or a specific agent, each with what it's doing on this Mac ("2 sessions in VS Code", "Not running").
 - **+**, dropping files on the notch, or **⌘V** attaches files. Their paths are added to your message, and files can be sent without typing anything.
   - Attachments sit inside the input bar: pictures as previews, other files as cards with their kind and size.
   - Pictures with no file of their own (a screenshot's floating thumbnail, an image from a browser or Photos, a screenshot copied to the clipboard) are saved to `~/Library/Caches/NOTCHY/Attachments` first, so the agent can open them.
   - A green "“screenshot.png” attached" confirmation appears with a trackpad tap.
   - The notch stays open while the file picker is up, and for a moment after, so you see the result.
   - Dragging files or pictures toward the notch opens it at once (even with Expand on Hover off) and outlines a "Drop to attach" area. Drops are read straight from the drag, so files from Finder, pictures from Photos or a browser, and a screenshot's floating thumbnail all work, and a file dropped on the input is attached rather than typed in as a path.
-- **Menu bar.** Perch lives in the menu bar as a small notch glyph (the orb fills while an agent works). Click it for a glass panel: what the notch is following, Open Notch, four one-click switches (Auto-approve, Haptics, Activity in notch, Follow everywhere), then one short list: Launch at Login, Open on Hover, Theme, Display, the voice shortcut, and your coding agents (show or hide each). Nothing personal is shown. With the menu bar hidden (a full-screen app), the same panel floats at the top right.
-- **Live sessions (⌥L).** Claude Code and Codex sessions started anywhere (a terminal, VS Code, their apps), in any project, show up in the notch as they work. The closed notch shows what the busiest one is doing (with its project), taps the trackpad when one finishes, and keeps "Done" until you look. The header's live button (with a count) opens a list of everything working and what just finished; choose one to follow its steps and reply live, open its editor or folder, or continue it in the notch once it's done. Sessions are followed through the logs the agents already keep on this Mac (`~/.claude/projects`, `~/.codex/sessions`); Perch only reads them, and nothing leaves the Mac. Turn it off in the menu bar panel (Follow everywhere).
+- **Menu bar.** Perch lives in the menu bar as a small notch glyph (the orb fills while an agent works). Click it for a small glass panel: Open Notch, your coding agents (show or hide each), and three switches. With the menu bar hidden (a full-screen app), the same panel floats at the top right.
+- **Working now.** Claude Code and Codex sessions started anywhere (a terminal, VS Code, their apps), in any project, show up in the notch as they work. The closed notch shows what the busiest one is doing, taps the trackpad when one finishes, and keeps "Done" until you look. The side dock's Chats list starts with everything working; choose one to follow its steps and reply live, open its editor or folder, or continue it in the notch. Sessions are followed through the logs the agents already keep on this Mac (`~/.claude/projects`, `~/.codex/sessions`); Perch only reads them, and nothing leaves the Mac. Turn it off in Settings › More (Follow sessions in other apps).
 - **Auto-approve.** The ⚡ shield in the input bar (also in ⋯, on each approval card, and in the menu bar panel) lets agents run tools and edit files without asking, in sessions started from the notch. Off by default; turning it on also allows anything already waiting.
-- **Feel.** The notch opens on hover and closes as soon as the pointer leaves, with a quick, bounce-free retract. The open view is built once and kept, the transcript shows the latest turns (earlier ones one click away), and looping effects run on Core Animation, so the notch costs almost no CPU while agents work. The closed notch stays plain while agents work; the activity bar is in the menu bar panel (Activity in notch).
+- **Feel.** The notch opens on hover and closes as soon as the pointer leaves, with a quick, bounce-free retract. The open view is built once and kept, the transcript shows the latest turns (earlier ones one click away), and looping effects run on Core Animation, so the notch costs almost no CPU while agents work. The closed notch stays plain while agents work; turn its activity off in Settings › More (Show work in the closed notch).
 - **The notch stays on your session.** Whatever session is on screen when Perch quits or restarts (one you started in the notch, or opened from History) is reopened next time, with its transcript and any unsent prompt. Choose New chat and it starts on a new chat instead.
 - **Voice.** Press **⌃⌥V** in any app: the notch opens and listens, your words stream into the message, and it's sent as soon as you stop talking (press ⌃⌥V again to send at once). The mic in the input bar does the same without sending, so you can edit first. It's Perch's own voice input, not the system's dictation, and speech is recognised on this Mac. (Claude Code's own voice mode only works inside its terminal, through its private sign-in, so Perch doesn't use it.)
-- **Follows the session you're in.** When a session starts in VS Code, a terminal or the agents' apps while the notch is on an empty new chat, the notch switches to it: "Live in VS Code · your message joins this session". **Continue Here** on the Live page works on running sessions too. Messages sent from the notch join the session's history; the app it runs in shows them the next time it reopens the session. Choose New chat to leave it.
+- **Follows the session you're in.** When a session starts in VS Code, a terminal or the agents' apps while the notch is on an empty new chat, the notch switches to it, and the input says so: "Message this VS Code session…". **Continue Here** on a working session does the same. Messages sent from the notch join the session's history; the app it runs in shows them the next time it reopens the session. Choose New chat to leave it.
 - **Unsent prompts are kept.** Start typing, switch to New chat or another session, and the prompt (and its attachments) is waiting when you come back, even after restarting Perch. History marks such sessions "Unsent draft".
-- **⌥A / ⌥B / ⌥L** open the side dock on Chats, Folders or Live. They work while the notch or the dock is open, so they don't take over "å" and "∫" elsewhere. Pressing one again puts the dock away.
+- **⌥A / ⌥B** open the side dock on Chats or Folders. They work while the notch or the dock is open, so they don't take over "å" and "∫" elsewhere. Pressing one again puts the dock away.
 - Follow-ups continue the agent's own session (`--resume` / `codex exec resume`), including sessions reopened from History.
 - **Approvals:** when an agent needs permission (writing a file, running a command), an approval card appears above the input. It shows what the agent wants to do and why, with **Allow**, **Deny**, and **Allow for Session** where Codex offers it. ⌘↩ allows.
   - The closed notch turns amber with "Needs approval" and taps the trackpad.
   - No answer within 5 minutes means deny.
   - Agents keep their own safety settings: Claude Code's default permission mode and deny rules, and Codex's read-only sandbox with on-request approvals. Perch never widens them.
   - Details: [docs/RUNTIME.md](docs/RUNTIME.md).
-- **Several conversations can run at once.** The History page lists them under "Running now".
+- **Several conversations can run at once.** The side dock lists them under "Working now".
 
 ## Settings
 
-Open from ⋯ › Settings in the notch. It's a dark sidebar window with search, grouped by category:
+Open from the gear in the side dock, or the menu bar icon. One short panel:
 
-| Section | Page | What you can change |
-| --- | --- | --- |
-| | General | Launch at login. Haptics on or off, strength (Light, Medium, Strong, with a Try button), a tap when a reply finishes. Expand on hover (off: click to open), hover sensitivity (Instant, Balanced, Deliberate). Which display shows the notch. |
-| Notch | Appearance | Match each agent's theme, or turn that off and pick one of nine presets (Graphite, Terracotta, Indigo, Midnight, Aurora, Forest, Ember, Rose, Lavender) or any accent colour. A whole theme is derived from the accent. Reply font (Theme, Sans, Serif, Rounded). Live notch previews. |
-| | Motion | Animation style (Smooth, Snappy, Reduced), swell on hover, the closed activity indicator. |
-| | Shortcuts | Turn ⌥A / ⌥B on or off; a list of every key the notch uses. |
-| Agents | Coding Agents | Which agent the notch uses, and every detected agent with a switch to hide it. |
-| Perch | About | Version, source link, reset all settings, quit. |
+- **Claude Code, Codex:** show or hide each.
+- **Approve automatically:** agents work without asking you first. Off by default.
+- **Open on hover:** off, click the notch or the side tab instead.
+- **Open at login.**
+- **More:** theme (match the agent, or one of nine), display, whether the closed notch shows work, whether to follow sessions in other apps, trackpad taps, and reset.
 
-Preferences are saved in the `dev.notchy.Notchy` defaults the moment they change, and the notch picks them up live. Haptics need a Force Touch trackpad; macOS doesn't expose intensity, so Strong is a double tap.
+Preferences are saved in the `dev.notchy.Notchy` defaults the moment they change, and the notch picks them up live. Trackpad taps need a Force Touch trackpad.
 
 ## Coding agents
 
@@ -129,11 +127,12 @@ of the main display.
 | `Sources/Notchy/Notch/NotchWindowController.swift` | Places the panel and follows the pointer with global and local mouse monitors (no Accessibility permission needed). Opens after a 120 ms hover and closes 300 ms after the pointer leaves. Re-places the panel when displays change. |
 | `Sources/Notchy/Notch/NotchViewModel.swift` | Open/closed state shared with the views |
 | `Sources/Notchy/SideDock/` | The side dock: its state, its panel on the right edge (hover, click, pull), its outline, and the picker cards |
+| `Sources/NotchyCore/Pets/`, `Sources/Notchy/Pets/` | The agents' pets: finding and reading them, what each mood plays, and the animated view |
 | `Sources/Notchy/Views/` | Notch shape, the spring animation between sizes, and the open notch's content |
 | `Sources/NotchyCore/Agents/` | Agent catalog, detection, search-path building and process matching. Tested with a fake Mac. |
 | `Sources/Notchy/Agents/SystemProbes.swift` | Real-system pieces: file checks, Launch Services, login-shell PATH, process list, `--version` |
 | `Sources/Notchy/Agents/AgentStore.swift` | Detection results, the user's choices, live activity |
-| `Sources/Notchy/Settings/` | `NotchSettings` (preferences, haptics, launch at login) and the menu bar panel: header, quick switches, section tabs, pages, card components |
+| `Sources/Notchy/Settings/` | `NotchSettings` (preferences, haptics, launch at login) and the menu bar panel: header, the few settings, More, card components |
 | `Sources/Notchy/App/MenuBarController.swift` | The menu bar icon and its glass panel (a popover, or a floating glass panel when the menu bar is hidden) |
 | `Sources/NotchyCore/Chat/` | Per-agent CLI arguments, stream parsers (Claude Code `stream-json`, Codex `exec --json`), the turn reducer, markdown blocks, session logs, and `NotchActivity` (a turn → the indicator's text). All tested. |
 | `Sources/NotchyCore/Runtime/` | Unified agent runtime: provider sessions (Claude Code, Codex app-server, Codex exec fallback), process manager, capability detection, approval queue, broker and helper. See [docs/RUNTIME.md](docs/RUNTIME.md). |
