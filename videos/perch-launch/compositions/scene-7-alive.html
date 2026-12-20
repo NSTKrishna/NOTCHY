@@ -1,0 +1,64 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: #000; --black:#000000;--near-black:#0a0a0a;--graphite:#161616;--line:#2a2a2c;--text:#f5f5f7;--text-2:#86868b;--claude:#d97757;--codex:#6e8bff;--font:"Inter",sans-serif;--mono:"JetBrains Mono",monospace; font-family: var(--font); color: var(--text); }
+    #s7-cam { position: absolute; left: 0; top: 0; width: 1512px; height: 982px; transform-origin: 0 0; }
+    .s7-ws { position: absolute; left: 0; top: 0; width: 1512px; height: 982px; }
+    .s7-dim { position: absolute; left: -400px; top: -100px; width: 2400px; height: 1800px; background: #000; }
+    .s7-type { position: absolute; left: 0; top: 0; margin: 0; font-weight: 600; letter-spacing: -0.035em; line-height: 1.05; white-space: nowrap; color: var(--text); }
+    .s7-type.is-2 { color: var(--text-2); font-weight: 500; letter-spacing: -0.02em; }
+    .s7-fade { position: absolute; inset: 0; background: #000; }
+    #s7-cursor { position: absolute; left: 0; top: 0; width: 22px; height: 30px; transform-origin: 0 0; }
+    #s7-ring { position: absolute; left: 0; top: 0; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; border: 1.5px solid rgba(245,245,247,.9); }
+    .s7-hl { position: absolute; border-radius: 10px; border: 1.5px solid var(--claude); box-shadow: 0 0 24px rgba(217,119,87,.28); }
+    #s7-drop { position: absolute; left: 0; top: 0; width: 120px; height: 120px; border-radius: 22px; box-shadow: 0 18px 40px rgba(0,0,0,.6); }
+  </style>
+  <div id="root" data-composition-id="s7" data-width="1920" data-height="1080">
+    <div id="s7-cam" data-layout-allow-overflow>
+      <img class="s7-ws" src="assets/stills/workspace.png" alt="" style="z-index:0" /><div class="s7-dim" id="s7-dim" style="z-index:1;opacity:0.66"></div>
+      <img id="s7-d0" class="clip" data-start="0" data-duration="1.87" data-track-index="4" src="assets/stills/dock-tab.png" alt="" style="position:absolute;left:1116px;top:131px;width:396px;height:720px;z-index:4;" />
+      <video id="s7-d1" class="clip" data-start="1.85" data-duration="2.8" data-track-index="6" data-hf-media-start-basis="local" src="assets/recordings/dock-switch.webm" muted playsinline style="position:absolute;left:1116px;top:131px;width:396px;height:720px;z-index:6;"></video>
+      <img id="s7-d2" class="clip" data-start="4.63" data-duration="2.37" data-track-index="4" src="assets/stills/dock-tab.png" alt="" style="position:absolute;left:1116px;top:131px;width:396px;height:720px;z-index:4;" />
+      <video id="s7-n1" class="clip" data-start="0" data-duration="1.85" data-track-index="8" data-hf-media-start-basis="local" src="assets/recordings/notch-attach.webm" muted playsinline style="position:absolute;left:372px;top:0px;width:768px;height:867px;z-index:8;"></video>
+      <img id="s7-n2" class="clip" data-start="1.83" data-duration="2.84" data-track-index="5" src="assets/stills/notch-closed.png" alt="" style="position:absolute;left:372px;top:0px;width:768px;height:867px;z-index:5;" />
+      <video id="s7-n3" class="clip" data-start="4.65" data-duration="2.35" data-track-index="8" data-hf-media-start-basis="local" src="assets/recordings/notch-done.webm" muted playsinline style="position:absolute;left:372px;top:0px;width:768px;height:867px;z-index:8;"></video>
+      <img id="s7-drop" src="assets/branding/perch-icon.png" alt="" style="z-index:35;opacity:0" />
+    </div>
+    <div style="position:absolute;left:960px;top:800px;transform:translate(-50%, 0);z-index:20"><p id="s7-t1" class="s7-type" style="position:relative;font-size:104px;opacity:0;text-shadow:0 2px 36px rgba(0,0,0,.95),0 0 90px rgba(0,0,0,.8)">Native.</p></div>
+    <div style="position:absolute;left:960px;top:800px;transform:translate(-50%, 0);z-index:20"><p id="s7-t2" class="s7-type" style="position:relative;font-size:104px;opacity:0;text-shadow:0 2px 36px rgba(0,0,0,.95),0 0 90px rgba(0,0,0,.8)">Lightweight.</p></div>
+    <div style="position:absolute;left:960px;top:800px;transform:translate(-50%, 0);z-index:20"><p id="s7-t3" class="s7-type" style="position:relative;font-size:104px;opacity:0;text-shadow:0 2px 36px rgba(0,0,0,.95),0 0 90px rgba(0,0,0,.8)">Alive.</p></div>
+    <div class="s7-fade" id="s7-fade" data-layout-allow-occlusion style="z-index:50;opacity:0"></div>
+  </div>
+  <script>
+    window.__timelines = window.__timelines || {};
+    (() => {
+    const tl = gsap.timeline({ paused: true });
+    const EASE = "power3.inOut";
+    const typeIn = (n, at) => tl.fromTo("#s7-t" + n, { opacity: 0, y: 22 }, { opacity: 1, y: 0, duration: 0.55, ease: "power3.out" }, at);
+    const typeOut = (n, at) => tl.to("#s7-t" + n, { opacity: 0, y: -14, duration: 0.4, ease: "power2.in" }, at);
+    const typeDim = (n, at) => tl.to("#s7-t" + n, { opacity: 0.32, duration: 0.4, ease: "power2.out" }, at);
+    const camTo = (from, to, at, d) => tl.fromTo("#s7-cam", from, { ...to, duration: d, ease: EASE, immediateRender: false }, at);
+    const cursorShow = (x, y, at) => tl.fromTo(["#s7-cursor", "#s7-ring"], { x, y }, { x, y, duration: 0.01, immediateRender: false }, at).fromTo("#s7-cursor", { opacity: 0 }, { opacity: 1, duration: 0.25, immediateRender: false }, at);
+    const cursorTo = (x, y, at, d) => tl.to(["#s7-cursor", "#s7-ring"], { x, y, duration: d, ease: "power2.inOut" }, at);
+    const cursorHide = (at) => tl.to("#s7-cursor", { opacity: 0, duration: 0.25 }, at);
+    const click = (at) => tl.fromTo("#s7-cursor", { scale: 1 }, { scale: 0.84, duration: 0.09, yoyo: true, repeat: 1, ease: "power1.inOut", immediateRender: false }, at)
+      .fromTo("#s7-ring", { opacity: 0.9, scale: 0.3 }, { opacity: 0, scale: 1.25, duration: 0.5, ease: "power2.out", immediateRender: false }, at);
+    const fadeIn = (d) => tl.fromTo("#s7-fade", { opacity: 1 }, { opacity: 0, duration: d, ease: "power2.out" }, 0);
+    const fadeOut = (at, d) => tl.to("#s7-fade", { opacity: 1, duration: d, ease: "power2.in" }, at);
+    const hold = () => tl.set({}, {}, 7);
+    camTo({ x: -476.4, y: 0.0, scale: 1.9 }, { x: -519.5, y: 0.0, scale: 1.9569999999999999 }, 0, 1.85);
+    tl.set("#s7-cam", { x: -499.2, y: -70.0, scale: 1.6 }, 1.85);
+    tl.to("#s7-cam", { x: -523.2, duration: 2.8, ease: "none" }, 1.85);
+    tl.set("#s7-cam", { x: -854.4, y: 0.0, scale: 2.4 }, 4.65);
+    tl.to("#s7-cam", { scale: 2.304, x: -781.8, duration: 2.35, ease: "none" }, 4.65);
+    fadeIn(0.3);
+    tl.fromTo("#s7-drop", { x: 996, y: 300, scale: 1, opacity: 0 }, { x: 496, y: 6, scale: 0.28, opacity: 1, duration: 0.42, ease: "power3.in" }, 0.0)
+      .to("#s7-drop", { opacity: 0, duration: 0.08 }, 0.42);
+    typeIn(1, 0.25); typeOut(1, 1.5);
+    typeIn(2, 2.1); typeOut(2, 4.3);
+    typeIn(3, 5.0);
+    fadeOut(6.55, 0.45);
+    hold();
+    window.__timelines["s7"] = tl;
+    })();
+  </script>
+</template>

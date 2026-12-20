@@ -1,0 +1,90 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: #000; --black:#000000;--near-black:#0a0a0a;--graphite:#161616;--line:#2a2a2c;--text:#f5f5f7;--text-2:#86868b;--claude:#d97757;--codex:#6e8bff;--font:"Inter",sans-serif;--mono:"JetBrains Mono",monospace; font-family: var(--font); color: var(--text); }
+    #s4-cam { position: absolute; left: 0; top: 0; width: 1512px; height: 982px; transform-origin: 0 0; }
+    .s4-ws { position: absolute; left: 0; top: 0; width: 1512px; height: 982px; }
+    .s4-dim { position: absolute; left: -400px; top: -100px; width: 2400px; height: 1800px; background: #000; }
+    .s4-type { position: absolute; left: 0; top: 0; margin: 0; font-weight: 600; letter-spacing: -0.035em; line-height: 1.05; white-space: nowrap; color: var(--text); }
+    .s4-type.is-2 { color: var(--text-2); font-weight: 500; letter-spacing: -0.02em; }
+    .s4-fade { position: absolute; inset: 0; background: #000; }
+    #s4-cursor { position: absolute; left: 0; top: 0; width: 22px; height: 30px; transform-origin: 0 0; }
+    #s4-ring { position: absolute; left: 0; top: 0; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; border: 1.5px solid rgba(245,245,247,.9); }
+    .s4-hl { position: absolute; border-radius: 10px; border: 1.5px solid var(--claude); box-shadow: 0 0 24px rgba(217,119,87,.28); }
+    #s4-term { position: absolute; left: 210px; top: 250px; width: 720px; height: 380px; border-radius: 12px; background: #0e0e0f; border: 1px solid #2a2a2c; box-shadow: 0 30px 80px rgba(0,0,0,.7); overflow: hidden; }
+    .s4-bar { height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid #222224; color: #86868b; font-size: 12.5px; }
+    .s4-bar i { width: 12px; height: 12px; border-radius: 50%; background: #3a3a3d; } .s4-bar span { margin-left: 10px; }
+    .s4-body { padding: 18px 20px; font-family: var(--mono); font-size: 14.5px; line-height: 25px; color: #a1a1a6; }
+    .s4-body p { margin: 0; white-space: pre; } .s4-body em { font-style: normal; color: var(--claude); } .s4-body s { text-decoration: none; color: #f5f5f7; }
+    .s4-box { margin: 10px 0; padding: 9px 14px; border: 1px solid #3a3a3d; border-radius: 8px; color: #f5f5f7; white-space: normal; }
+    #s4-typed { display: inline-block; overflow: hidden; vertical-align: bottom; white-space: pre; color: #f5f5f7; }
+  </style>
+  <div id="root" data-composition-id="s4" data-width="1920" data-height="1080">
+    <div id="s4-cam" data-layout-allow-overflow>
+      <img class="s4-ws" src="assets/stills/workspace.png" alt="" style="z-index:0" /><div class="s4-dim" id="s4-dim" style="z-index:1;opacity:0.62"></div>
+      <div id="s4-term" data-layout-ignore style="z-index:2">
+        <div class="s4-bar"><i></i><i></i><i></i><span>Terminal — orbit-web</span></div>
+        <div class="s4-body">
+          <p>~/Developer/orbit-web <em>$</em> <span id="s4-typed" style="width:0ch">claude</span></p>
+          <div class="s4-box" id="s4-l1" style="opacity:0">&gt; Add a loading state to SessionList and error handling to src/api.js</div>
+          <p id="s4-l2" style="opacity:0"><em>●</em> List project files</p>
+          <p id="s4-l3" style="opacity:0"><em>●</em> Read src/components/SessionList.jsx</p>
+          <p id="s4-l4" style="opacity:0"><em>✻</em> Thinking…</p>
+        </div>
+      </div>
+      <img id="s4-d0" class="clip" data-start="0" data-duration="3.02" data-track-index="4" src="assets/stills/dock-tab.png" alt="" style="position:absolute;left:1116px;top:131px;width:396px;height:720px;z-index:4;" />
+      <video id="s4-d1" class="clip" data-start="3" data-duration="1.35" data-track-index="5" data-hf-media-start-basis="local" src="assets/recordings/dock-live-a.webm" muted playsinline style="position:absolute;left:1116px;top:131px;width:396px;height:720px;z-index:5;"></video>
+      <video id="s4-d2" class="clip" data-start="4.33" data-duration="0.95" data-track-index="6" data-hf-media-start-basis="local" src="assets/recordings/dock-live-b.webm" muted playsinline style="position:absolute;left:1116px;top:131px;width:396px;height:720px;z-index:6;"></video>
+      <video id="s4-d3" class="clip" data-start="5.26" data-duration="1.7" data-track-index="7" data-hf-media-start-basis="local" src="assets/recordings/dock-live-c.webm" muted playsinline style="position:absolute;left:1116px;top:131px;width:396px;height:720px;z-index:7;"></video>
+      <img id="s4-d4" class="clip" data-start="6.94" data-duration="2.06" data-track-index="4" src="assets/stills/dock-tab.png" alt="" style="position:absolute;left:1116px;top:131px;width:396px;height:720px;z-index:4;" />
+      <img id="s4-n0" class="clip" data-start="0" data-duration="0.86" data-track-index="5" src="assets/stills/notch-closed.png" alt="" style="position:absolute;left:372px;top:0px;width:768px;height:867px;z-index:5;" />
+      <video id="s4-n1" class="clip" data-start="0.8" data-duration="5.44" data-track-index="8" data-hf-media-start-basis="local" src="assets/recordings/notch-outside.webm" muted playsinline style="position:absolute;left:372px;top:0px;width:768px;height:867px;z-index:8;"></video>
+      <video id="s4-n2" class="clip" data-start="6.2" data-duration="2.8" data-track-index="9" data-hf-media-start-basis="local" src="assets/recordings/notch-continue.webm" muted playsinline style="position:absolute;left:372px;top:0px;width:768px;height:867px;z-index:9;"></video>
+      
+      <div id="s4-ring" style="z-index:40;opacity:0"></div>
+      <svg id="s4-cursor" style="z-index:41;opacity:0" viewBox="0 0 22 30"><path d="M2 2 L2 23 L7.6 18.2 L11.4 27 L15 25.4 L11.3 16.9 L18.6 16.9 Z" fill="#0a0a0a" stroke="#f5f5f7" stroke-width="1.6" stroke-linejoin="round"/></svg>
+    </div>
+    <div style="position:absolute;left:150px;top:860px;transform:none;z-index:20"><p id="s4-t1" class="s4-type" style="position:relative;font-size:88px;opacity:0;text-shadow:0 2px 36px rgba(0,0,0,.95),0 0 90px rgba(0,0,0,.8)">Start anywhere.</p></div>
+    <div style="position:absolute;left:960px;top:830px;transform:translate(-50%, 0);z-index:20"><p id="s4-t2" class="s4-type" style="position:relative;font-size:92px;opacity:0;text-shadow:0 2px 36px rgba(0,0,0,.95),0 0 90px rgba(0,0,0,.8)">Continue here.</p></div>
+    <div class="s4-fade" id="s4-fade" data-layout-allow-occlusion style="z-index:50;opacity:0"></div>
+  </div>
+  <script>
+    window.__timelines = window.__timelines || {};
+    (() => {
+    const tl = gsap.timeline({ paused: true });
+    const EASE = "power3.inOut";
+    const typeIn = (n, at) => tl.fromTo("#s4-t" + n, { opacity: 0, y: 22 }, { opacity: 1, y: 0, duration: 0.55, ease: "power3.out" }, at);
+    const typeOut = (n, at) => tl.to("#s4-t" + n, { opacity: 0, y: -14, duration: 0.4, ease: "power2.in" }, at);
+    const typeDim = (n, at) => tl.to("#s4-t" + n, { opacity: 0.32, duration: 0.4, ease: "power2.out" }, at);
+    const camTo = (from, to, at, d) => tl.fromTo("#s4-cam", from, { ...to, duration: d, ease: EASE, immediateRender: false }, at);
+    const cursorShow = (x, y, at) => tl.fromTo(["#s4-cursor", "#s4-ring"], { x, y }, { x, y, duration: 0.01, immediateRender: false }, at).fromTo("#s4-cursor", { opacity: 0 }, { opacity: 1, duration: 0.25, immediateRender: false }, at);
+    const cursorTo = (x, y, at, d) => tl.to(["#s4-cursor", "#s4-ring"], { x, y, duration: d, ease: "power2.inOut" }, at);
+    const cursorHide = (at) => tl.to("#s4-cursor", { opacity: 0, duration: 0.25 }, at);
+    const click = (at) => tl.fromTo("#s4-cursor", { scale: 1 }, { scale: 0.84, duration: 0.09, yoyo: true, repeat: 1, ease: "power1.inOut", immediateRender: false }, at)
+      .fromTo("#s4-ring", { opacity: 0.9, scale: 0.3 }, { opacity: 0, scale: 1.25, duration: 0.5, ease: "power2.out", immediateRender: false }, at);
+    const fadeIn = (d) => tl.fromTo("#s4-fade", { opacity: 1 }, { opacity: 0, duration: d, ease: "power2.out" }, 0);
+    const fadeOut = (at, d) => tl.to("#s4-fade", { opacity: 1, duration: d, ease: "power2.in" }, at);
+    const hold = () => tl.set({}, {}, 9);
+    camTo({ x: -55.0, y: 0.0, scale: 1.45 }, { x: -55.0, y: 0.0, scale: 1.45 }, 0, 0.1);
+    camTo({ x: -55.0, y: 0.0, scale: 1.45 }, { x: -91.0, y: 0.0, scale: 1.33 }, 2.5, 1.0);
+    camTo({ x: -91.0, y: 0.0, scale: 1.33 }, { x: -325.2, y: 0.0, scale: 1.7 }, 6.3, 1.0);
+    fadeIn(0.4);
+    tl.fromTo("#s4-typed", { width: "0ch" }, { width: "6ch", duration: 0.5, ease: "steps(6)" }, 0.25);
+    tl.fromTo("#s4-l1", { opacity: 0 }, { opacity: 1, duration: 0.2 }, 0.95);
+    tl.fromTo("#s4-l2", { opacity: 0 }, { opacity: 1, duration: 0.2 }, 1.5);
+    tl.fromTo("#s4-l3", { opacity: 0 }, { opacity: 1, duration: 0.2 }, 2.0);
+    tl.fromTo("#s4-l4", { opacity: 0 }, { opacity: 1, duration: 0.2 }, 2.4);
+    typeIn(1, 1.7); typeOut(1, 4.9);
+    cursorShow(1180, 560, 2.5);
+    cursorTo(1502, 490, 2.6, 0.5);
+    cursorTo(1320, 362, 3.5, 0.5); click(4.3);
+    cursorTo(1228, 646, 5.2, 0.6); click(6.3);
+    cursorHide(6.7);
+    tl.to("#s4-term", { opacity: 0, duration: 0.5 }, 6.3);
+    tl.to("#s4-dim", { opacity: 0.78, duration: 0.6 }, 6.3);
+    typeIn(2, 6.9);
+    fadeOut(8.62, 0.38);
+    hold();
+    window.__timelines["s4"] = tl;
+    })();
+  </script>
+</template>
