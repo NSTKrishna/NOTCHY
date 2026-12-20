@@ -1,0 +1,58 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: #000; --black:#000000;--near-black:#0a0a0a;--graphite:#161616;--line:#2a2a2c;--text:#f5f5f7;--text-2:#86868b;--claude:#d97757;--codex:#6e8bff;--font:"Inter",sans-serif;--mono:"JetBrains Mono",monospace; font-family: var(--font); color: var(--text); }
+    #s6-cam { position: absolute; left: 0; top: 0; width: 1512px; height: 982px; transform-origin: 0 0; }
+    .s6-ws { position: absolute; left: 0; top: 0; width: 1512px; height: 982px; }
+    .s6-dim { position: absolute; left: -400px; top: -100px; width: 2400px; height: 1800px; background: #000; }
+    .s6-type { position: absolute; left: 0; top: 0; margin: 0; font-weight: 600; letter-spacing: -0.035em; line-height: 1.05; white-space: nowrap; color: var(--text); }
+    .s6-type.is-2 { color: var(--text-2); font-weight: 500; letter-spacing: -0.02em; }
+    .s6-fade { position: absolute; inset: 0; background: #000; }
+    #s6-cursor { position: absolute; left: 0; top: 0; width: 22px; height: 30px; transform-origin: 0 0; }
+    #s6-ring { position: absolute; left: 0; top: 0; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; border: 1.5px solid rgba(245,245,247,.9); }
+    .s6-hl { position: absolute; border-radius: 10px; border: 1.5px solid var(--claude); box-shadow: 0 0 24px rgba(217,119,87,.28); }
+  </style>
+  <div id="root" data-composition-id="s6" data-width="1920" data-height="1080">
+    <div id="s6-cam" data-layout-allow-overflow>
+      <img class="s6-ws" src="assets/stills/workspace.png" alt="" style="z-index:0" /><div class="s6-dim" id="s6-dim" style="z-index:1;opacity:0.66"></div>
+      <img id="s6-d0" class="clip" data-start="0" data-duration="7" data-track-index="4" src="assets/stills/dock-tab.png" alt="" style="position:absolute;left:1116px;top:131px;width:396px;height:720px;z-index:4;" />
+      <video id="s6-n1" class="clip" data-start="0" data-duration="7" data-track-index="8" data-hf-media-start-basis="local" src="assets/recordings/notch-approval.webm" muted playsinline style="position:absolute;left:372px;top:0px;width:768px;height:867px;z-index:8;"></video>
+      
+      <div id="s6-ring" style="z-index:40;opacity:0"></div>
+      <svg id="s6-cursor" style="z-index:41;opacity:0" viewBox="0 0 22 30"><path d="M2 2 L2 23 L7.6 18.2 L11.4 27 L15 25.4 L11.3 16.9 L18.6 16.9 Z" fill="#0a0a0a" stroke="#f5f5f7" stroke-width="1.6" stroke-linejoin="round"/></svg>
+    </div>
+    <div style="position:absolute;left:960px;top:850px;transform:translate(-50%, 0);z-index:20"><p id="s6-t1" class="s6-type" style="position:relative;font-size:88px;opacity:0;text-shadow:0 2px 36px rgba(0,0,0,.95),0 0 90px rgba(0,0,0,.8)">Powerful agents.</p></div>
+    <div style="position:absolute;left:960px;top:850px;transform:translate(-50%, 0);z-index:20"><p id="s6-t2" class="s6-type" style="position:relative;font-size:88px;opacity:0;text-shadow:0 2px 36px rgba(0,0,0,.95),0 0 90px rgba(0,0,0,.8)">You’re still in control.</p></div>
+    <div class="s6-fade" id="s6-fade" data-layout-allow-occlusion style="z-index:50;opacity:0"></div>
+  </div>
+  <script>
+    window.__timelines = window.__timelines || {};
+    (() => {
+    const tl = gsap.timeline({ paused: true });
+    const EASE = "power3.inOut";
+    const typeIn = (n, at) => tl.fromTo("#s6-t" + n, { opacity: 0, y: 22 }, { opacity: 1, y: 0, duration: 0.55, ease: "power3.out" }, at);
+    const typeOut = (n, at) => tl.to("#s6-t" + n, { opacity: 0, y: -14, duration: 0.4, ease: "power2.in" }, at);
+    const typeDim = (n, at) => tl.to("#s6-t" + n, { opacity: 0.32, duration: 0.4, ease: "power2.out" }, at);
+    const camTo = (from, to, at, d) => tl.fromTo("#s6-cam", from, { ...to, duration: d, ease: EASE, immediateRender: false }, at);
+    const cursorShow = (x, y, at) => tl.fromTo(["#s6-cursor", "#s6-ring"], { x, y }, { x, y, duration: 0.01, immediateRender: false }, at).fromTo("#s6-cursor", { opacity: 0 }, { opacity: 1, duration: 0.25, immediateRender: false }, at);
+    const cursorTo = (x, y, at, d) => tl.to(["#s6-cursor", "#s6-ring"], { x, y, duration: d, ease: "power2.inOut" }, at);
+    const cursorHide = (at) => tl.to("#s6-cursor", { opacity: 0, duration: 0.25 }, at);
+    const click = (at) => tl.fromTo("#s6-cursor", { scale: 1 }, { scale: 0.84, duration: 0.09, yoyo: true, repeat: 1, ease: "power1.inOut", immediateRender: false }, at)
+      .fromTo("#s6-ring", { opacity: 0.9, scale: 0.3 }, { opacity: 0, scale: 1.25, duration: 0.5, ease: "power2.out", immediateRender: false }, at);
+    const fadeIn = (d) => tl.fromTo("#s6-fade", { opacity: 1 }, { opacity: 0, duration: d, ease: "power2.out" }, 0);
+    const fadeOut = (at, d) => tl.to("#s6-fade", { opacity: 1, duration: d, ease: "power2.in" }, at);
+    const hold = () => tl.set({}, {}, 7);
+    const A = { x: -400.8, y: 0.0, scale: 1.8 }, B = { x: -461.3, y: 0.0, scale: 1.88 };
+    camTo(A, B, 0, 7);
+    fadeIn(0.4);
+    typeIn(1, 0.5); typeOut(1, 3.1);
+    cursorShow(1086, 420, 2.9);
+    cursorTo(1014, 225, 3.1, 0.8); click(4.32);
+    cursorTo(1096, 360, 4.8, 0.6);
+    cursorHide(5.3);
+    typeIn(2, 4.7);
+    fadeOut(6.62, 0.38);
+    hold();
+    window.__timelines["s6"] = tl;
+    })();
+  </script>
+</template>

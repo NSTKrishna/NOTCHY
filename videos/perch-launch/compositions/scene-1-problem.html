@@ -1,0 +1,95 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: #000; --black:#000000;--near-black:#0a0a0a;--graphite:#161616;--line:#2a2a2c;--text:#f5f5f7;--text-2:#86868b;--claude:#d97757;--codex:#6e8bff;--font:"Inter",sans-serif;--mono:"JetBrains Mono",monospace; font-family: var(--font); color: var(--text); }
+    #s1-cam { position: absolute; left: 0; top: 0; width: 1512px; height: 982px; transform-origin: 0 0; }
+    .s1-ws { position: absolute; left: 0; top: 0; width: 1512px; height: 982px; }
+    .s1-dim { position: absolute; left: -400px; top: -100px; width: 2400px; height: 1800px; background: #000; }
+    .s1-type { position: absolute; left: 0; top: 0; margin: 0; font-weight: 600; letter-spacing: -0.035em; line-height: 1.05; white-space: nowrap; color: var(--text); }
+    .s1-type.is-2 { color: var(--text-2); font-weight: 500; letter-spacing: -0.02em; }
+    .s1-fade { position: absolute; inset: 0; background: #000; }
+    #s1-cursor { position: absolute; left: 0; top: 0; width: 22px; height: 30px; transform-origin: 0 0; }
+    #s1-ring { position: absolute; left: 0; top: 0; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; border: 1.5px solid rgba(245,245,247,.9); }
+    .s1-hl { position: absolute; border-radius: 10px; border: 1.5px solid var(--claude); box-shadow: 0 0 24px rgba(217,119,87,.28); }
+    .s1-win { position: absolute; border-radius: 12px; background: #19191b; border: 1px solid #3a3a3d; box-shadow: 0 24px 60px rgba(0,0,0,.6); overflow: hidden; }
+    .s1-bar { height: 34px; display: flex; align-items: center; gap: 7px; padding: 0 12px; border-bottom: 1px solid #222224; color: #86868b; font-size: 12px; }
+    .s1-bar i { width: 11px; height: 11px; border-radius: 50%; background: #3a3a3d; } .s1-bar span { margin-left: 10px; }
+    .s1-body { padding: 14px 16px; font-family: var(--mono); font-size: 12.5px; line-height: 21px; color: #c7c7cc; white-space: pre; }
+    .s1-body b { display: block; height: 9px; border-radius: 5px; margin: 0 0 11px; }
+    .s1-body em { font-style: normal; color: var(--claude); } .s1-body u { text-decoration: none; color: var(--codex); } .s1-body s { text-decoration: none; color: #f5f5f7; }
+    .s1-wall { position: absolute; left: -400px; top: -100px; width: 2400px; height: 1800px; background: radial-gradient(1200px 700px at 50% 38%, #1b1b1d 0%, #0d0d0e 60%, #070707 100%); }
+    .s1-scrim { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: radial-gradient(1100px 520px at 50% 50%, rgba(0,0,0,.74) 0%, rgba(0,0,0,.34) 55%, rgba(0,0,0,0) 100%); }
+  </style>
+  <div id="root" data-composition-id="s1" data-width="1920" data-height="1080">
+    <div id="s1-cam" data-layout-allow-overflow>
+      <div class="s1-wall" style="z-index:0"></div>
+      <div class="s1-win" id="s1-ed" data-layout-ignore style="left:400px;top:170px;width:720px;height:540px"><div class="s1-bar"><i></i><i></i><i></i><span>rateLimiter.js — orbit-api</span></div><div class="s1-body"><b style="width:62%;background:#3a3a3d"></b><b style="width:40%;background:#514670"></b><b style="width:74%;background:#3a3a3d"></b><b style="width:55%;background:#3a3a3d"></b><b style="width:30%;background:#3d5670"></b><b style="width:68%;background:#3a3a3d"></b><b style="width:48%;background:#3a3a3d"></b><b style="width:80%;background:#3a3a3d"></b><b style="width:36%;background:#514670"></b><b style="width:58%;background:#3a3a3d"></b><b style="width:70%;background:#3a3a3d"></b><b style="width:44%;background:#3a3a3d"></b><b style="width:64%;background:#3a3a3d"></b><b style="width:28%;background:#3d5670"></b><b style="width:52%;background:#3a3a3d"></b></div></div>
+      <div class="s1-win" id="s1-t1" data-layout-ignore style="left:70px;top:84px;width:560px;height:330px"><div class="s1-bar"><i></i><i></i><i></i><span>claude — orbit-api</span></div><div class="s1-body"><s>&gt; Review my changes</s>
+
+<em>●</em> Read src/rateLimiter.js
+<em>●</em> Run npm test
+<em>✻</em> Thinking…</div></div>
+      <div class="s1-win" id="s1-cx" data-layout-ignore style="left:900px;top:104px;width:548px;height:380px"><div class="s1-bar"><i></i><i></i><i></i><span>Codex</span></div><div class="s1-body"><s>Add error handling to src/api.js</s>
+
+<u>●</u> Reading src/api.js
+<u>●</u> Editing 1 file
+<u>◌</u> Working…</div></div>
+      <div class="s1-win" id="s1-t2" data-layout-ignore style="left:130px;top:520px;width:560px;height:360px"><div class="s1-bar"><i></i><i></i><i></i><span>claude — orbit-web</span></div><div class="s1-body"><s>&gt; Add a loading state to SessionList</s>
+
+<em>●</em> Read SessionList.jsx
+<em>●</em> Edit SessionList.jsx
+<em>✻</em> Waiting for approval…</div></div>
+      <div class="s1-win" id="s1-ch" data-layout-ignore style="left:820px;top:500px;width:600px;height:400px"><div class="s1-bar"><i></i><i></i><i></i><span>Claude Code — orbit-docs</span></div><div class="s1-body"><s>&gt; Tighten the rate limits section</s>
+
+<em>●</em> Read README.md
+<em>✻</em> Replying…</div></div>
+      
+      <div id="s1-ring" style="z-index:40;opacity:0"></div>
+      <svg id="s1-cursor" style="z-index:41;opacity:0" viewBox="0 0 22 30"><path d="M2 2 L2 23 L7.6 18.2 L11.4 27 L15 25.4 L11.3 16.9 L18.6 16.9 Z" fill="#0a0a0a" stroke="#f5f5f7" stroke-width="1.6" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="s1-scrim" id="s1-scrim" style="z-index:15;opacity:0"></div>
+    <div style="position:absolute;left:960px;top:410px;transform:translate(-50%, 0);z-index:20"><p id="s1-t1" class="s1-type" style="position:relative;font-size:92px;opacity:0;text-shadow:0 2px 36px rgba(0,0,0,.95),0 0 90px rgba(0,0,0,.8)">More agents.</p></div>
+    <div style="position:absolute;left:960px;top:516.72px;transform:translate(-50%, 0);z-index:20"><p id="s1-t2" class="s1-type" style="position:relative;font-size:92px;opacity:0;text-shadow:0 2px 36px rgba(0,0,0,.95),0 0 90px rgba(0,0,0,.8)">More windows.</p></div>
+    <div style="position:absolute;left:960px;top:623.44px;transform:translate(-50%, 0);z-index:20"><p id="s1-t3" class="s1-type" style="position:relative;font-size:92px;opacity:0;text-shadow:0 2px 36px rgba(0,0,0,.95),0 0 90px rgba(0,0,0,.8)">More distractions.</p></div>
+    <div class="s1-fade" id="s1-fade" data-layout-allow-occlusion style="z-index:50;opacity:0"></div>
+  </div>
+  <script>
+    window.__timelines = window.__timelines || {};
+    (() => {
+    const tl = gsap.timeline({ paused: true });
+    const EASE = "power3.inOut";
+    const typeIn = (n, at) => tl.fromTo("#s1-t" + n, { opacity: 0, y: 22 }, { opacity: 1, y: 0, duration: 0.55, ease: "power3.out" }, at);
+    const typeOut = (n, at) => tl.to("#s1-t" + n, { opacity: 0, y: -14, duration: 0.4, ease: "power2.in" }, at);
+    const typeDim = (n, at) => tl.to("#s1-t" + n, { opacity: 0.32, duration: 0.4, ease: "power2.out" }, at);
+    const camTo = (from, to, at, d) => tl.fromTo("#s1-cam", from, { ...to, duration: d, ease: EASE, immediateRender: false }, at);
+    const cursorShow = (x, y, at) => tl.fromTo(["#s1-cursor", "#s1-ring"], { x, y }, { x, y, duration: 0.01, immediateRender: false }, at).fromTo("#s1-cursor", { opacity: 0 }, { opacity: 1, duration: 0.25, immediateRender: false }, at);
+    const cursorTo = (x, y, at, d) => tl.to(["#s1-cursor", "#s1-ring"], { x, y, duration: d, ease: "power2.inOut" }, at);
+    const cursorHide = (at) => tl.to("#s1-cursor", { opacity: 0, duration: 0.25 }, at);
+    const click = (at) => tl.fromTo("#s1-cursor", { scale: 1 }, { scale: 0.84, duration: 0.09, yoyo: true, repeat: 1, ease: "power1.inOut", immediateRender: false }, at)
+      .fromTo("#s1-ring", { opacity: 0.9, scale: 0.3 }, { opacity: 0, scale: 1.25, duration: 0.5, ease: "power2.out", immediateRender: false }, at);
+    const fadeIn = (d) => tl.fromTo("#s1-fade", { opacity: 1 }, { opacity: 0, duration: d, ease: "power2.out" }, 0);
+    const fadeOut = (at, d) => tl.to("#s1-fade", { opacity: 1, duration: d, ease: "power2.in" }, at);
+    const hold = () => tl.set({}, {}, 5);
+    const A = { x: 15.0, y: 0.0, scale: 1.2446 }, B = { x: -38.0, y: -20.0, scale: 1.3335000000000001 };
+    tl.fromTo("#s1-cam", A, { ...B, duration: 5, ease: "none" }, 0);
+    fadeIn(0.9);
+    const wins = ["#s1-ed", "#s1-t1", "#s1-cx", "#s1-t2", "#s1-ch"];
+    const focus = (sel, at) => {
+      tl.to(wins.filter((w) => w !== sel), { opacity: 0.6, scale: 1, duration: 0.3, ease: "power2.out" }, at);
+      tl.to(sel, { opacity: 1, scale: 1.018, duration: 0.3, ease: "power2.out" }, at);
+      tl.set(wins, { zIndex: 2 }, at).set(sel, { zIndex: 6 }, at);
+    };
+    cursorShow(760, 470, 0.5);
+    cursorTo(330, 250, 0.75, 0.45); click(1.2); focus("#s1-t1", 1.2);
+    cursorTo(1180, 300, 1.75, 0.45); click(2.2); focus("#s1-cx", 2.2);
+    cursorTo(400, 700, 2.75, 0.45); click(3.2); focus("#s1-t2", 3.2);
+    cursorTo(1120, 720, 3.6, 0.4); click(4.0); focus("#s1-ch", 4.0);
+    tl.fromTo("#s1-scrim", { opacity: 0 }, { opacity: 1, duration: 0.6 }, 0.9);
+    typeIn(1, 1.2); typeDim(1, 2.2);
+    typeIn(2, 2.2); typeDim(2, 3.2);
+    typeIn(3, 3.2);
+    fadeOut(4.35, 0.6);
+    hold();
+    window.__timelines["s1"] = tl;
+    })();
+  </script>
+</template>
