@@ -1,0 +1,287 @@
+{
+  "film": "Perch launch film",
+  "recorded": "2026-12-20",
+  "howRecorded": "ScreenCaptureKit, one stream per Perch window (the notch panel and the side dock), 60 fps, 2× scale, transparent background. Only Perch's own windows were captured: nothing else on screen is in any file.",
+  "appBuild": "A copy of the app built from this repository at commit 84afc22, with a capture aid that plays timed actions (open, type, send, allow, open the dock, choose a session) through the app's own controllers, so the interface could be filmed without a pointer. The copy ran against a demo home folder holding three sample projects (orbit-api, orbit-web, orbit-docs) and only the Claude Code sessions run in them, so no real chat history, folder or name appears.",
+  "agentRuns": "Every agent run is real: Claude Code working on the sample projects. The steps, approval requests, replies and file changes are what it actually did.",
+  "takes": {
+    "A": "Perch runs Claude Code in the sample project orbit-api: the prompt is typed and sent, steps stream in, three approval cards appear and are allowed, the reply and changed files are shown. Notch open throughout. 72 s.",
+    "B": "The same prompt, but the notch retracts while the agent works, is reopened mid-run, retracts again, and the closed notch reports Done. 36 s.",
+    "C": "A Claude Code session started outside Perch (in orbit-web). The closed notch notices it, the dock lists it under Working now, its page is opened and Continue Here opens the notch on it. 34 s notch, 45 s dock.",
+    "D": "Two Perch sessions at once (orbit-api and orbit-web). Dock: both under Working now, model and effort card, Folders, back to Chats, the other session chosen. 38 s.",
+    "E": "Small interactions: the closed notch showing activity then opening, an image attached, the dock's agent card switching Claude Code to Codex. 30 s notch, 19 s dock."
+  },
+  "clips": [
+    {
+      "file": "assets/recordings/notch-reveal.webm",
+      "take": "E",
+      "window": "notch",
+      "sourceStart": 0.0,
+      "sourceDuration": 3.3,
+      "shows": "Closed notch; 0.6 s activity appears (pet, Running); 2.2 s opens to the chat",
+      "usedInScene": 2,
+      "filmTime": "0:06.2–0:09.5"
+    },
+    {
+      "file": "assets/recordings/notch-chat-type.webm",
+      "take": "B",
+      "window": "notch",
+      "sourceStart": 2.8,
+      "sourceDuration": 4.9,
+      "shows": "0.2 s opens; 0.8–3.8 s the prompt is typed; 4.4 s sent, Thinking",
+      "usedInScene": 3,
+      "filmTime": "0:11.3–0:14.6",
+      "playbackRate": 1.5,
+      "note": "Sped up 1.5× so the typing does not drag"
+    },
+    {
+      "file": "assets/recordings/notch-chat-steps.webm",
+      "take": "A",
+      "window": "notch",
+      "sourceStart": 14.5,
+      "sourceDuration": 2.25,
+      "shows": "The agent's first steps appear under the prompt",
+      "usedInScene": 3,
+      "filmTime": "0:14.6–0:16.8",
+      "note": "From take A; the cut from B is on the same Thinking state"
+    },
+    {
+      "file": "assets/recordings/notch-chat-retract.webm",
+      "take": "B",
+      "window": "notch",
+      "sourceStart": 11.55,
+      "sourceDuration": 2.8,
+      "shows": "0.05 s retracts; closed notch keeps the pet and Thinking",
+      "usedInScene": 3,
+      "filmTime": "0:16.8–0:19.0"
+    },
+    {
+      "file": "assets/recordings/notch-outside.webm",
+      "take": "C",
+      "window": "notch",
+      "sourceStart": 4.5,
+      "sourceDuration": 6.2,
+      "shows": "1.0 s the closed notch picks up a session started elsewhere",
+      "usedInScene": 4,
+      "filmTime": "0:19.8–0:25.2"
+    },
+    {
+      "file": "assets/recordings/dock-live-a.webm",
+      "take": "C",
+      "window": "dock",
+      "sourceStart": 14.2,
+      "sourceDuration": 1.35,
+      "shows": "0.2 s the dock opens; the outside session leads under Working now",
+      "usedInScene": 4,
+      "filmTime": "0:22.0–0:23.4"
+    },
+    {
+      "file": "assets/recordings/dock-live-b.webm",
+      "take": "C",
+      "window": "dock",
+      "sourceStart": 16.8,
+      "sourceDuration": 0.95,
+      "shows": "The session's own page slides in: prompt, live steps, Continue Here",
+      "usedInScene": 4,
+      "filmTime": "0:23.3–0:24.3"
+    },
+    {
+      "file": "assets/recordings/dock-live-c.webm",
+      "take": "C",
+      "window": "dock",
+      "sourceStart": 19.6,
+      "sourceDuration": 1.7,
+      "shows": "1.1 s Continue Here is chosen; the dock goes away",
+      "usedInScene": 4,
+      "filmTime": "0:24.3–0:26.0"
+    },
+    {
+      "file": "assets/recordings/notch-continue.webm",
+      "take": "C",
+      "window": "notch",
+      "sourceStart": 20.5,
+      "sourceDuration": 3.6,
+      "shows": "0.2 s the notch opens on that same session, ready for a message",
+      "usedInScene": 4,
+      "filmTime": "0:25.2–0:28.0"
+    },
+    {
+      "file": "assets/recordings/notch-multi-a.webm",
+      "take": "D",
+      "window": "notch",
+      "sourceStart": 14.5,
+      "sourceDuration": 7.6,
+      "shows": "Closed notch with a count of 2 working sessions",
+      "usedInScene": 5,
+      "filmTime": "0:28.0–0:35.4"
+    },
+    {
+      "file": "assets/recordings/notch-multi-b.webm",
+      "take": "D",
+      "window": "notch",
+      "sourceStart": 26.9,
+      "sourceDuration": 1.8,
+      "shows": "0.5 s opens on the other working session",
+      "usedInScene": 5,
+      "filmTime": "0:35.4–0:37.0"
+    },
+    {
+      "file": "assets/recordings/dock-multi-a.webm",
+      "take": "D",
+      "window": "dock",
+      "sourceStart": 14.7,
+      "sourceDuration": 1.85,
+      "shows": "0.3 s opens; two sessions under Working now, earlier chats below",
+      "usedInScene": 5,
+      "filmTime": "0:28.0–0:29.8"
+    },
+    {
+      "file": "assets/recordings/dock-multi-b.webm",
+      "take": "D",
+      "window": "dock",
+      "sourceStart": 18.4,
+      "sourceDuration": 3.55,
+      "shows": "0.2 s model and effort card opens; 3.0 s closes",
+      "usedInScene": 5,
+      "filmTime": "0:29.8–0:33.4"
+    },
+    {
+      "file": "assets/recordings/dock-multi-c.webm",
+      "take": "D",
+      "window": "dock",
+      "sourceStart": 22.4,
+      "sourceDuration": 1.75,
+      "shows": "Folders: Choose Folder…, three project folders with chat counts",
+      "usedInScene": 5,
+      "filmTime": "0:33.4–0:35.0"
+    },
+    {
+      "file": "assets/recordings/dock-multi-d.webm",
+      "take": "D",
+      "window": "dock",
+      "sourceStart": 26.6,
+      "sourceDuration": 1.8,
+      "shows": "Chats again; 1.0 s a working session is chosen and the dock goes away",
+      "usedInScene": 5,
+      "filmTime": "0:35.0–0:36.8"
+    },
+    {
+      "file": "assets/recordings/notch-approval.webm",
+      "take": "A",
+      "window": "notch",
+      "sourceStart": 15.2,
+      "sourceDuration": 7.2,
+      "shows": "1.6 s approval card for `npm test`; 4.4 s allowed; the agent resumes",
+      "usedInScene": 6,
+      "filmTime": "0:37.0–0:44.0"
+    },
+    {
+      "file": "assets/recordings/notch-attach.webm",
+      "take": "E",
+      "window": "notch",
+      "sourceStart": 2.9,
+      "sourceDuration": 1.85,
+      "shows": "0.4 s an image is attached: confirmation pill and thumbnail in the input",
+      "usedInScene": 7,
+      "filmTime": "0:44.0–0:45.9"
+    },
+    {
+      "file": "assets/recordings/dock-switch.webm",
+      "take": "E",
+      "window": "dock",
+      "sourceStart": 13.9,
+      "sourceDuration": 2.8,
+      "shows": "Agent card; 0.8 s Codex is chosen and the dock takes its theme and pet",
+      "usedInScene": 7,
+      "filmTime": "0:45.9–0:48.7"
+    },
+    {
+      "file": "assets/recordings/notch-done.webm",
+      "take": "B",
+      "window": "notch",
+      "sourceStart": 27.4,
+      "sourceDuration": 3.6,
+      "shows": "0.4 s retracts; 1.0 s the closed notch reports Done",
+      "usedInScene": 7,
+      "filmTime": "0:48.7–0:51.0"
+    }
+  ],
+  "stills": [
+    {
+      "file": "assets/stills/notch-closed.png",
+      "from": "take B, 0.5 s",
+      "shows": "The closed notch, idle"
+    },
+    {
+      "file": "assets/stills/notch-open-new.png",
+      "from": "take E, 3.2 s",
+      "shows": "The open notch on a new conversation"
+    },
+    {
+      "file": "assets/stills/notch-done.png",
+      "from": "take B, 30.5 s",
+      "shows": "The closed notch reporting Done"
+    },
+    {
+      "file": "assets/stills/dock-tab.png",
+      "from": "take D, 1.0 s",
+      "shows": "The side dock closed: its tab on the right edge"
+    },
+    {
+      "file": "assets/stills/workspace.png",
+      "from": "tools/stage/desktop.html",
+      "shows": "Designed backdrop: a code editor on a dark desktop. Not a recording."
+    }
+  ],
+  "branding": [
+    {
+      "file": "assets/branding/perch-icon.png",
+      "from": "Resources/Perch.png",
+      "shows": "The app icon"
+    }
+  ],
+  "audio": [
+    {
+      "file": "assets/audio/music.wav",
+      "from": "tools/make-audio.mjs",
+      "shows": "Original soundtrack, synthesised; no samples or licensed material"
+    },
+    {
+      "file": "assets/audio/sfx.wav",
+      "from": "tools/make-audio.mjs",
+      "shows": "Original sound effects, synthesised"
+    }
+  ],
+  "rejected": [
+    {
+      "what": "Take A, first attempt",
+      "why": "The app restored the previous chat, so the transcript held an older run and a doubled prompt"
+    },
+    {
+      "what": "Take A, 27.5–37 s (Edit approvals)",
+      "why": "The approval cards show the full temporary path of the sample project"
+    },
+    {
+      "what": "Take E, notch after 5 s",
+      "why": "The new chat was aimed at a session left over from take D"
+    },
+    {
+      "what": "Idle stretches (thinking with no visible change)",
+      "why": "Cut: A 7–15 s, B 14–22 s, C 7–14 s, D 16–26 s"
+    }
+  ],
+  "missing": [
+    {
+      "what": "Voice input",
+      "why": "Needs a live microphone and speech; could not be recorded unattended"
+    },
+    {
+      "what": "A Codex session at work",
+      "why": "The Codex CLI on the recording Mac was signed out (its token had been revoked)"
+    },
+    {
+      "what": "The pointer itself hovering, clicking and dragging",
+      "why": "The interface was driven without the pointer so the Mac stayed usable; the cursor in the film is drawn, timed to the real state changes"
+    }
+  ]
+}
