@@ -72,7 +72,13 @@ public struct CodexAppServerMapper {
                 let paths = Self.paths(item["changes"])
                 fileChanges[id] = paths
                 let title = paths.count == 1 ? "Editing " + (paths[0] as NSString).lastPathComponent : "Editing \(max(paths.count, 1)) files"
-                return [.stepStarted(id: id, title: title, kind: .edit)]
+                let edits = (item["changes"] as? [[String: Any]] ?? []).compactMap { change -> FileEdit? in
+                    guard let path = change["path"] as? String, let diff = change["diff"] as? String, !diff.isEmpty else { return nil }
+                    // A new file comes as its text, not as a diff.
+                    let isNew = (change["kind"] as? [String: Any])?["type"] as? String == "add" || change["kind"] as? String == "add"
+                    return isNew && !diff.contains("@@") ? FileEdit(path: path, old: "", new: diff) : FileEdit(path: path, diff: diff)
+                }
+                return [.stepStarted(id: id, title: title, kind: .edit, detail: edits.isEmpty ? nil : .edits(edits))]
             case "webSearch":
                 return [.stepStarted(id: id, title: "Searching the web for " + Self.quoted(item["query"] as? String), kind: .web)]
             case "mcpToolCall", "dynamicToolCall":

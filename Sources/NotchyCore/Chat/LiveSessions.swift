@@ -96,6 +96,7 @@ public enum LiveSessionLog {
             let id: String
             let title: String
             let kind: AgentStep.Kind
+            let detail: AgentStep.Detail?
             var state: AgentStep.State = .running
             let started: Date?
         }
@@ -115,7 +116,8 @@ public enum LiveSessionLog {
         var prompt = ""
         var turnStarted: Date?
         var steps: [Step] = []
-        var lastText: String?
+        /// What was said, each with how many steps had been taken by then.
+        var said: [(after: Int, text: String)] = []
         var ending = Ending.none
         /// The reply that ended the turn, so the rest of its lines aren't taken for a new turn.
         var endedMessageID: String?
@@ -131,7 +133,7 @@ public enum LiveSessionLog {
             self.prompt = prompt
             turnStarted = time
             steps = []
-            lastText = nil
+            said = []
             ending = .none
             endedMessageID = nil
         }
@@ -152,10 +154,16 @@ public enum LiveSessionLog {
             }
         }
 
-        mutating func startStep(id: String, title: String, kind: AgentStep.Kind, at time: Date?) {
+        mutating func startStep(id: String, title: String, kind: AgentStep.Kind, detail: AgentStep.Detail? = nil, at time: Date?) {
             ensureTurn(at: time)
             guard !steps.contains(where: { $0.id == id }) else { return }
-            steps.append(Step(id: id, title: title, kind: kind, started: time))
+            steps.append(Step(id: id, title: title, kind: kind, detail: detail, started: time))
+        }
+
+        mutating func say(_ text: String) {
+            // Codex repeats its last message as the turn ends.
+            guard !text.isEmpty, said.last?.text != text else { return }
+            said.append((steps.count, text))
         }
 
         mutating func finishStep(id: String, failed: Bool) {
@@ -171,14 +179,20 @@ public enum LiveSessionLog {
         /// The turn as the rest of the app knows it, with when its current step began.
         func turn() -> (AgentTurn, Date?) {
             var turn = AgentTurn(id: turnID, prompt: prompt)
-            for step in steps {
-                turn.apply(.stepStarted(id: step.id, title: step.title, kind: step.kind))
+            var said = said[...]
+            func speak(upTo count: Int) {
+                while let next = said.first, next.after <= count {
+                    turn.apply(.textBlockStarted)
+                    turn.apply(.textDelta(next.text))
+                    said.removeFirst()
+                }
+            }
+            for (index, step) in steps.enumerated() {
+                speak(upTo: index)
+                turn.apply(.stepStarted(id: step.id, title: step.title, kind: step.kind, detail: step.detail))
                 if step.state != .running { turn.apply(.stepFinished(id: step.id, failed: step.state == .failed)) }
             }
-            if let lastText, !lastText.isEmpty {
-                turn.apply(.textBlockStarted)
-                turn.apply(.textDelta(lastText))
-            }
+            speak(upTo: .max)
             switch ending {
             case .none: break
             case .done: turn.apply(.finished(result: nil))
@@ -250,9 +264,10 @@ public enum LiveSessionLog {
                         guard let id = block["id"] as? String, let name = block["name"] as? String else { continue }
                         let input = block["input"] as? [String: Any] ?? [:]
                         state.startStep(id: id, title: ToolTitles.claude(name: name, input: input),
-                                        kind: ToolTitles.claudeKind(name: name), at: time)
+                                        kind: ToolTitles.claudeKind(name: name),
+                                        detail: ToolTitles.claudeDetail(name: name, input: input), at: time)
                     case "text":
-                        if let text = block["text"] as? String, !text.isEmpty { state.lastText = text }
+                        if let text = block["text"] as? String { state.say(text) }
                     default:
                         break
                     }
@@ -297,7 +312,7 @@ public enum LiveSessionLog {
             case ("event_msg", "task_started"):
                 state.startTurn(id: payload["turn_id"] as? String ?? UUID().uuidString, prompt: "", at: time)
             case ("event_msg", "task_complete"):
-                if let last = payload["last_agent_message"] as? String, !last.isEmpty { state.lastText = last }
+                if let last = payload["last_agent_message"] as? String { state.say(last) }
                 state.end(.done)
             case ("event_msg", "turn_aborted"):
                 state.end(.stopped)
@@ -315,7 +330,7 @@ public enum LiveSessionLog {
                 // Logged when the tool is called; its output follows when it's done.
                 guard let id = payload["call_id"] as? String else { continue }
                 let (title, kind) = codexCallTitle(payload)
-                state.startStep(id: id, title: title, kind: kind, at: time)
+                state.startStep(id: id, title: title, kind: kind, detail: codexCallDetail(payload), at: time)
             case ("response_item", "function_call_output"), ("response_item", "custom_tool_call_output"):
                 if let id = payload["call_id"] as? String { state.finishStep(id: id, failed: false) }
             default:
@@ -332,7 +347,7 @@ public enum LiveSessionLog {
             if state.hasTurn, let text, let prompt = cleanCodexPrompt(text) { state.prompt = prompt }
         case "AgentMessage":
             let text = (item["content"] as? [[String: Any]])?.compactMap { $0["text"] as? String }.joined(separator: "\n")
-            if let text, !text.isEmpty { state.lastText = text }
+            if let text { state.say(text) }
         case "CommandExecution":
             let command = (item["command"] as? [String])?.last ?? item["command"] as? String
             state.startStep(id: id, title: "Running " + quoted(command), kind: .command, at: time)
@@ -352,7 +367,14 @@ public enum LiveSessionLog {
         }
     }
 
-    private static func codexCallTitle(_ payload: [String: Any]) -> (String, AgentStep.Kind) {
+    /// The files a patch changes.
+    static func codexCallDetail(_ payload: [String: Any]) -> AgentStep.Detail? {
+        guard payload["name"] as? String == "apply_patch" else { return nil }
+        let edits = FileEdit.patch(payload["input"] as? String ?? payload["arguments"] as? String ?? "")
+        return edits.isEmpty ? nil : .edits(edits)
+    }
+
+    static func codexCallTitle(_ payload: [String: Any]) -> (String, AgentStep.Kind) {
         let name = payload["name"] as? String ?? ""
         var arguments: [String: Any] = [:]
         if let json = payload["arguments"] as? String, let data = json.data(using: .utf8) {

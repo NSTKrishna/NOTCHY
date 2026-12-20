@@ -9,7 +9,7 @@ public enum AgentChatEvent: Equatable, Sendable {
     /// More reply text.
     case textDelta(String)
     /// The agent started doing something visible: reading a file, running a command, searching.
-    case stepStarted(id: String, title: String, kind: AgentStep.Kind = .other)
+    case stepStarted(id: String, title: String, kind: AgentStep.Kind = .other, detail: AgentStep.Detail? = nil)
     case stepFinished(id: String, failed: Bool)
     /// The turn ended normally. `result` is the full reply, when the agent reports one.
     case finished(result: String?)
@@ -33,16 +33,38 @@ public struct AgentStep: Identifiable, Equatable, Sendable {
         case read, search, edit, command, web, plan, subagent, other
     }
 
+    /// More than fits in the title, for anyone who wants to look.
+    public enum Detail: Equatable, Sendable {
+        case edits([FileEdit])
+        /// The whole command, when the title only describes it or cuts it short.
+        case command(String)
+    }
+
     public let id: String
     public let title: String
     public var state: State
     public let kind: Kind
+    public let detail: Detail?
 
-    public init(id: String, title: String, state: State = .running, kind: Kind = .other) {
+    public init(id: String, title: String, state: State = .running, kind: Kind = .other, detail: Detail? = nil) {
         self.id = id
         self.title = title
         self.state = state
         self.kind = kind
+        self.detail = detail
+    }
+
+    /// The title once it's over: "Reading main.swift" becomes "Read main.swift".
+    public var pastTitle: String {
+        for (doing, did) in [("Reading ", "Read "), ("Editing ", "Edited "), ("Running ", "Ran "), ("Searching ", "Searched "),
+                             ("Finding ", "Looked for "), ("Using ", "Used "), ("Updating ", "Updated ")] where title.hasPrefix(doing) {
+            return did + title.dropFirst(doing.count)
+        }
+        return title
+    }
+
+    public var edits: [FileEdit] {
+        if case let .edits(edits)? = detail { edits } else { [] }
     }
 }
 
@@ -77,6 +99,9 @@ public struct AgentTurn: Identifiable, Equatable, Sendable {
     /// Paths of files attached to the prompt.
     public let attachments: [String]
     public private(set) var steps: [AgentStep] = []
+    /// How much of the reply (in UTF-8) was there when each step began, so the two can be shown in
+    /// the order they happened.
+    private var stepOffsets: [Int] = []
     /// Approvals the agent is waiting on, oldest first.
     public private(set) var pendingApprovals: [ApprovalRequest] = []
     public private(set) var text = ""
@@ -114,11 +139,13 @@ public struct AgentTurn: Identifiable, Equatable, Sendable {
         case let .textDelta(delta):
             text += delta
             if !text.isEmpty, pendingApprovals.isEmpty { phase = .streaming }
-        case let .stepStarted(id, title, kind):
+        case let .stepStarted(id, title, kind, detail):
             if let index = steps.firstIndex(where: { $0.id == id }) {
-                steps[index] = AgentStep(id: id, title: title, state: steps[index].state, kind: kind)
+                steps[index] = AgentStep(id: id, title: title, state: steps[index].state, kind: kind,
+                                         detail: detail ?? steps[index].detail)
             } else {
-                steps.append(AgentStep(id: id, title: title, kind: kind))
+                steps.append(AgentStep(id: id, title: title, kind: kind, detail: detail))
+                stepOffsets.append(text.utf8.count)
             }
         case let .stepFinished(id, failed):
             if let index = steps.firstIndex(where: { $0.id == id }) {
@@ -163,5 +190,90 @@ public struct AgentTurn: Identifiable, Equatable, Sendable {
         for index in steps.indices where steps[index].state == .running {
             steps[index].state = .done
         }
+    }
+}
+
+// MARK: - In order
+
+extension AgentTurn {
+    /// A stretch of the turn: something the agent said, or steps it took one after another.
+    public enum Segment: Equatable, Sendable {
+        case text(String)
+        case steps([AgentStep])
+    }
+
+    /// What was said and done, in the order it happened.
+    public var segments: [Segment] {
+        var segments: [Segment] = [], start = text.utf8.startIndex, run: [AgentStep] = []
+        func say(upTo end: String.Index) {
+            let said = text[start..<end].trimmingCharacters(in: .whitespacesAndNewlines)
+            start = end
+            guard !said.isEmpty else { return }
+            if !run.isEmpty { segments.append(.steps(run)); run = [] }
+            segments.append(.text(said))
+        }
+        for (step, offset) in zip(steps, stepOffsets) {
+            say(upTo: text.utf8.index(text.utf8.startIndex, offsetBy: offset, limitedBy: text.utf8.endIndex) ?? text.utf8.endIndex)
+            run.append(step)
+        }
+        say(upTo: text.utf8.endIndex)
+        if !run.isEmpty { segments.append(.steps(run)) }
+        return segments
+    }
+
+    /// The turn as it's read: what matters in full, and the work that led there put aside.
+    public enum Part: Equatable, Sendable {
+        case text(String)
+        case steps([AgentStep])
+        /// Steps and the short remarks between them, to be folded into one line.
+        case work([Segment])
+    }
+
+    /// While the agent works, the latest of it is in view. Once it's done, only its answer is,
+    /// with anything else substantial it wrote along the way.
+    public var parts: [Part] {
+        let segments = segments
+        var parts: [Part] = [], work: [Segment] = []
+        func fold() {
+            if !work.isEmpty { parts.append(.work(work)) }
+            work = []
+        }
+        if phase.isActive {
+            let recent = 4
+            if segments.count > recent + 1 { parts.append(.work(Array(segments.dropLast(recent)))) }
+            for segment in segments.count > recent + 1 ? segments.suffix(recent) : segments[...] {
+                switch segment {
+                case let .text(text): parts.append(.text(text))
+                case let .steps(steps): parts.append(.steps(steps))
+                }
+            }
+            return parts
+        }
+        let answer = segments.lastIndex { if case .text = $0 { true } else { false } }
+        for (index, segment) in segments.enumerated() {
+            if case let .text(text) = segment, index == answer || !Self.isRemark(text) {
+                fold()
+                parts.append(.text(text))
+            } else {
+                work.append(segment)
+            }
+        }
+        fold()
+        return parts
+    }
+
+    /// What it said that isn't a passing remark, for copying.
+    public var answer: String {
+        parts.compactMap { if case let .text(text) = $0 { text } else { nil } }.joined(separator: "\n\n")
+    }
+
+    /// "Now the tests.": said between steps, not worth keeping in view once the answer is there.
+    private static func isRemark(_ text: String) -> Bool {
+        text.utf8.count <= 400 && !text.contains("```") && !text.hasPrefix("#") && !text.contains("\n#") && !text.contains("\n|")
+    }
+
+    /// Every file the turn changed.
+    public var changes: [FileEdit] {
+        FileEdit.merged(steps.filter { $0.state != .failed }.flatMap(\.edits))
     }
 }

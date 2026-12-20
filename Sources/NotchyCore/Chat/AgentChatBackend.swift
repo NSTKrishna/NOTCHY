@@ -113,8 +113,9 @@ public struct AgentStreamParser: Sendable {
                 case "tool_use":
                     guard let id = block["id"] as? String else { return [] }
                     let name = block["name"] as? String ?? "Tool"
-                    return [.stepStarted(id: id, title: ToolTitles.claude(name: name, input: block["input"] as? [String: Any] ?? [:]),
-                                         kind: ToolTitles.claudeKind(name: name))]
+                    let input = block["input"] as? [String: Any] ?? [:]
+                    return [.stepStarted(id: id, title: ToolTitles.claude(name: name, input: input),
+                                         kind: ToolTitles.claudeKind(name: name), detail: ToolTitles.claudeDetail(name: name, input: input))]
                 case "text" where !sawTextDeltas:
                     guard let text = block["text"] as? String else { return [] }
                     return [.textBlockStarted, .textDelta(text)]
@@ -206,6 +207,32 @@ enum ToolTitles {
             let parts = name.split(separator: "_", omittingEmptySubsequences: true)
             return name.hasPrefix("mcp__") && parts.count >= 3 ? "Using \(parts[1]) · \(parts.dropFirst(2).joined(separator: "_"))" : "Using \(name)"
         }
+    }
+
+    /// The change an edit makes, or a command the title doesn't show in full.
+    static func claudeDetail(name: String, input: [String: Any]) -> AgentStep.Detail? {
+        switch name {
+        case "Edit", "MultiEdit":
+            guard let path = input["file_path"] as? String else { return nil }
+            let edits = (input["edits"] as? [[String: Any]] ?? [input]).compactMap { edit -> FileEdit? in
+                guard let old = edit["old_string"] as? String, let new = edit["new_string"] as? String else { return nil }
+                return FileEdit(path: path, old: old, new: new)
+            }
+            return edits.isEmpty ? nil : .edits(FileEdit.merged(edits))
+        case "Write":
+            guard let path = input["file_path"] as? String, let content = input["content"] as? String else { return nil }
+            return .edits([FileEdit(path: path, old: "", new: content)])
+        case "Bash":
+            return commandDetail(input["command"] as? String, title: claude(name: name, input: input))
+        default:
+            return nil
+        }
+    }
+
+    static func commandDetail(_ command: String?, title: String) -> AgentStep.Detail? {
+        guard let command = command?.trimmingCharacters(in: .whitespacesAndNewlines), !command.isEmpty,
+              !title.contains(command) else { return nil }
+        return .command(command.count > 4000 ? String(command.prefix(4000)) + "…" : command)
     }
 
     static func claudeKind(name: String) -> AgentStep.Kind {
