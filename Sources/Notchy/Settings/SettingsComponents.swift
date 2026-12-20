@@ -1,14 +1,14 @@
 import SwiftUI
 
-/// Building blocks for the Settings window: a dark, translucent sidebar layout with rounded
-/// cards of rows, in the style of a modern macOS utility.
+/// Building blocks for the menu bar panel's settings: rounded cards of rows on the system's glass.
 enum SettingsStyle {
     static let card = Color.white.opacity(0.055)
     static let cardStroke = Color.white.opacity(0.07)
     static let separator = Color.white.opacity(0.07)
     static let secondary = Color.white.opacity(0.55)
     static let tertiary = Color.white.opacity(0.35)
-    static let rowHeight: CGFloat = 50
+    static let rowHeight: CGFloat = 44
+    static let inset: CGFloat = 14
 }
 
 /// A rounded card holding rows, with hairlines between them.
@@ -21,7 +21,7 @@ struct SettingsCard<Content: View>: View {
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                     row
                     if index < rows.count - 1 {
-                        Rectangle().fill(SettingsStyle.separator).frame(height: 1).padding(.leading, 20)
+                        Rectangle().fill(SettingsStyle.separator).frame(height: 1).padding(.leading, SettingsStyle.inset)
                     }
                 }
             }
@@ -35,16 +35,12 @@ struct SettingsCard<Content: View>: View {
 struct SettingsRow<Trailing: View>: View {
     let title: String
     var subtitle: String?
-    var badge: String?
     @ViewBuilder let trailing: () -> Trailing
 
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 7) {
-                    Text(title).font(.system(size: 13.5, weight: .medium))
-                    if let badge { SettingsBadge(text: badge) }
-                }
+                Text(title).font(.system(size: 13, weight: .medium))
                 if let subtitle {
                     Text(subtitle)
                         .font(.system(size: 11.5))
@@ -55,24 +51,9 @@ struct SettingsRow<Trailing: View>: View {
             Spacer(minLength: 12)
             trailing()
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, SettingsStyle.inset)
         .frame(minHeight: SettingsStyle.rowHeight)
         .padding(.vertical, subtitle == nil ? 0 : 6)
-    }
-}
-
-/// A blue "NEW"-style pill.
-struct SettingsBadge: View {
-    let text: String
-
-    var body: some View {
-        Text(text.uppercased())
-            .font(.system(size: 9, weight: .bold))
-            .tracking(0.4)
-            .foregroundStyle(.white)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2.5)
-            .background(Capsule().fill(Color.accentColor))
     }
 }
 
@@ -105,17 +86,15 @@ struct SettingsMenu<Value: Hashable & Identifiable>: View {
     }
 }
 
-/// A key cap, for a shortcut in Settings.
-struct KeyCap: View {
-    let text: String
+/// A row with a switch.
+struct SettingsToggle: View {
+    let title: String
+    var subtitle: String?
+    @Binding var isOn: Bool
 
     var body: some View {
-        Text(text)
-            .font(.system(size: 12, weight: .semibold, design: .rounded))
-            .foregroundStyle(.white.opacity(0.9))
-            .padding(.horizontal, 8)
-            .frame(minWidth: 26, minHeight: 24)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.white.opacity(0.1)))
-            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(.white.opacity(0.12)))
+        SettingsRow(title: title, subtitle: subtitle) {
+            Toggle(title, isOn: $isOn).toggleStyle(.switch).controlSize(.small).labelsHidden()
+        }
     }
 }

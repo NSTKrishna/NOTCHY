@@ -2,76 +2,110 @@ import AppKit
 import SwiftUI
 import NotchyCore
 
-/// Everything Perch lets you set, on one short page under the quick switches: nothing personal
-/// (no name or account), and only the choices people actually make. Finer tuning (hover delay,
-/// haptic strength, animation style, reply font) keeps its sensible default.
+/// Everything Perch lets you set: the few choices people make, and the rest folded under More.
+/// Nothing personal (no name or account). Finer tuning (hover delay, haptic strength, animation
+/// style, reply font) keeps its sensible default.
 struct SimpleSettings: View {
     @Bindable var settings: NotchSettings
     let store: AgentStore
     let chat: ChatController
+    /// Brings the unfolded rows into view.
+    let revealMore: () -> Void
+    static let moreID = "more"
+    @StateObject private var showsMore = ToggleState()
     @StateObject private var confirmReset = ToggleState()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             SettingsCard {
-                SettingsRow(title: "Launch at Login", subtitle: settings.launchAtLoginError) {
-                    Toggle("", isOn: $settings.launchAtLogin).toggleStyle(.switch).labelsHidden()
-                }
-                SettingsRow(title: "Open on Hover", subtitle: settings.expandOnHover ? nil : "Off: click the notch or the side tab to open it") {
-                    Toggle("", isOn: $settings.expandOnHover).toggleStyle(.switch).labelsHidden()
-                }
-                SettingsRow(title: "Theme") {
-                    SettingsMenu(options: ThemeChoice.all, selection: themeChoice) { $0.name }
-                }
-                SettingsRow(title: "Display") {
-                    SettingsMenu(options: NotchSettings.DisplayChoice.allCases, selection: $settings.display) { $0.title }
-                }
-                SettingsRow(title: "Voice Shortcut",
-                            subtitle: chat.voiceShortcutTaken
-                                ? "Another app is using it"
-                                : "From any app: opens the notch and listens; sends when you stop talking") {
-                    KeyCap(text: "⌃⌥V")
-                }
-            }
-
-            Text("Coding Agents")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(SettingsStyle.secondary)
-                .padding(.leading, 4)
-                .padding(.top, 6)
-            SettingsCard {
                 if !store.hasScanned {
                     SettingsRow(title: "Looking for coding agents…") { ProgressView().controlSize(.small) }
-                } else if store.installed.isEmpty {
-                    SettingsRow(title: "No coding agents found",
-                                subtitle: "Install Claude Code or Codex, then open this panel again.") { EmptyView() }
+                } else if chatAgents.isEmpty {
+                    SettingsRow(title: "No coding agent found",
+                                subtitle: "Install Claude Code or Codex, then open this again.") { EmptyView() }
                 } else {
-                    ForEach(store.installed) { agent in
-                        AgentRow(agent: agent, store: store)
+                    ForEach(chatAgents) { agent in
+                        AgentRow(agent: agent, store: store, mood: chat.petMood(for: agent.id))
                     }
                 }
             }
 
             SettingsCard {
-                SettingsRow(title: "Reset Settings") {
+                SettingsToggle(title: "Approve automatically", subtitle: "Agents work without asking you first",
+                               isOn: $settings.autoApprove)
+                SettingsToggle(title: "Open on hover", isOn: $settings.expandOnHover)
+                SettingsToggle(title: "Open at login", subtitle: settings.launchAtLoginError, isOn: $settings.launchAtLogin)
+            }
+
+            moreButton.id(Self.moreID)
+            if showsMore.isOn {
+                more.transition(.opacity.combined(with: .offset(y: -8)))
+            }
+        }
+        .onAppear {
+            // Development aid, as `NOTCHY_SETTINGS=1` opens the panel: `more` unfolds it too.
+            if ProcessInfo.processInfo.environment["NOTCHY_SETTINGS"] == "more" { toggleMore() }
+        }
+    }
+
+    /// The agents the notch can talk to.
+    private var chatAgents: [DetectedAgent] { store.installed.filter { AgentChatBackend(agentID: $0.id) != nil } }
+
+    private func toggleMore() {
+        withAnimation(NotchMotion.resize) { showsMore.isOn.toggle() }
+        guard showsMore.isOn else { return }
+        // Once the rows are there to scroll to.
+        DispatchQueue.main.async { withAnimation(NotchMotion.resize) { revealMore() } }
+    }
+
+    private var moreButton: some View {
+        Button {
+            toggleMore()
+        } label: {
+            HStack(spacing: 5) {
+                Text("More")
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .bold))
+                    .rotationEffect(.degrees(showsMore.isOn ? 90 : 0))
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(SettingsStyle.secondary)
+            .padding(.horizontal, 4)
+            .frame(height: 24)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(showsMore.isOn ? "Shown" : "Hidden")
+    }
+
+    /// Set once, if ever.
+    private var more: some View {
+        SettingsCard {
+            SettingsRow(title: "Theme") {
+                SettingsMenu(options: ThemeChoice.all, selection: themeChoice) { $0.name }
+            }
+            SettingsRow(title: "Display") {
+                SettingsMenu(options: NotchSettings.DisplayChoice.allCases, selection: $settings.display) { $0.title }
+            }
+            SettingsToggle(title: "Show work in the closed notch", isOn: $settings.showActivityWhileClosed)
+            SettingsToggle(title: "Follow sessions in other apps", isOn: $settings.followOutsideSessions)
+            SettingsToggle(title: "Trackpad taps", isOn: $settings.hapticsEnabled)
+            SettingsRow(title: "Reset settings") {
+                HStack(spacing: 12) {
                     if confirmReset.isOn {
-                        HStack(spacing: 10) {
-                            Button("Cancel") { confirmReset.isOn = false }
-                            Button("Reset") {
-                                settings.resetToDefaults()
-                                confirmReset.isOn = false
-                            }
-                            .foregroundStyle(Color(red: 1.0, green: 0.45, blue: 0.42))
+                        Button("Cancel") { confirmReset.isOn = false }
+                        Button("Reset") {
+                            settings.resetToDefaults()
+                            confirmReset.isOn = false
                         }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color(red: 1.0, green: 0.45, blue: 0.42))
                     } else {
                         Button("Reset…") { confirmReset.isOn = true }
-                            .buttonStyle(.plain)
-                            .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(SettingsStyle.secondary)
                     }
                 }
+                .buttonStyle(.plain)
+                .font(.system(size: 12, weight: .semibold))
             }
         }
     }
@@ -107,30 +141,28 @@ struct ThemeChoice: Identifiable, Hashable {
 private struct AgentRow: View {
     let agent: DetectedAgent
     let store: AgentStore
+    let mood: PetMood
 
     var body: some View {
         let enabled = store.isEnabled(agent)
-        HStack(spacing: 12) {
-            AgentPet(agent: agent, size: 30)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(agent.definition.name).font(.system(size: 13.5, weight: .medium))
-                HStack(spacing: 5) {
-                    let activity = store.activity(of: agent)
-                    Circle()
-                        .fill(enabled && activity.isActive ? Color.green : Color.white.opacity(0.3))
-                        .frame(width: 6, height: 6)
-                    Text(enabled ? activitySummary(activity) : "Hidden from the notch")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(SettingsStyle.secondary)
-                }
+        HStack(spacing: 11) {
+            AgentPet(agent: agent, mood: enabled ? mood : .idle, size: 32, isAwake: enabled, greets: true)
+                .opacity(enabled ? 1 : 0.4)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(agent.definition.name).font(.system(size: 13, weight: .medium))
+                Text(enabled ? activitySummary(store.activity(of: agent)) : "Hidden")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(SettingsStyle.secondary)
             }
             Spacer(minLength: 12)
-            Toggle("", isOn: Binding(get: { enabled }, set: { store.setEnabled($0, for: agent) }))
+            Toggle(agent.definition.name, isOn: Binding(get: { enabled }, set: { store.setEnabled($0, for: agent) }))
                 .toggleStyle(.switch)
+                .controlSize(.small)
                 .labelsHidden()
                 .help(enabled ? "Shown in the notch" : "Hidden from the notch")
         }
-        .padding(.horizontal, 20)
-        .frame(minHeight: SettingsStyle.rowHeight)
+        .padding(.horizontal, SettingsStyle.inset)
+        .frame(minHeight: 52)
+        .animation(.easeOut(duration: 0.2), value: enabled)
     }
 }
