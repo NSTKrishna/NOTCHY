@@ -21,8 +21,8 @@ switch between Claude Code and Codex sessions from there, without opening either
 | Idle | The camera housing, nothing more |
 | Pointer touches it | The notch swells slightly at once, with a trackpad tap, then springs open after a short hover. There's no shadow or backdrop: just the black shape morphing. |
 | Two-finger swipe | Swipe down on the closed notch: it stretches like rubber, then pops open. Swipe up on the open notch's header to put it away. |
-| Open | Only the chat: the agent's pet and the chat's title, a loader with one word while it works, the conversation, and the input with auto-approve, voice, attach and send. Colours follow the agent: terracotta, cream and serif replies for Claude; indigo for Codex. |
-| Answering | Your message, "Thinking…", each step the agent takes (reading files, running commands). The reply streams in as markdown, with code blocks you can copy. Afterwards the steps fold into "Thought process", with Copy and Regenerate. |
+| Open | Only the chat: the agent's pet and the chat's title, a loader with one word while it works, the conversation, and the input with auto-approve, voice, attach and send. Colours follow the agent: terracotta, and cream for Claude; indigo for Codex. |
+| Answering | Your message, then what the agent says and does in the order it happens: each file read, command run and edit (`+12 −3`, click for the diff or the whole command). Once it's done, the work folds into "Worked through 6 steps", leaving the answer, the files it changed, Copy and Regenerate. A session running in another app shows the same, live. |
 | Closed while working | The agent's pet, busy at it, on one side of the camera, a loader and one word on the other ("Thinking", "Running", "Needs you"), then "Done" for a moment. |
 
 ## The side dock
@@ -38,6 +38,7 @@ Choosing a chat, or starting one, puts the dock away and opens the notch on it, 
 Details:
 - Click the input to type. While you type, the notch stays open. Click elsewhere or press Esc to put it away. Switching to another app or desktop closes it too.
 - **Model ⌄** picks the model and effort, applied from the next message. Claude Code offers its family aliases (Fable, Opus, Sonnet, Haiku). Codex lists the models in its own `models_cache.json`, and its default comes from `config.toml`.
+- **Replies** are set for reading code: headings, lists, quotes and tables; code blocks with their language, syntax colours and Copy (long ones show their first lines); diffs in red and green. A link to a file, or the arrow beside a changed one, opens it in VS Code, or shows it in the Finder without it.
 - **Pets.** Each agent is shown as its own pet: Claude's from the Claude Code editor extension, Codex's from the Codex app (the one you picked there, or your own in `~/.codex/pets`). They act out the session: busy while it works, asking when it needs your approval, pleased or sorry when it ends, and now and then a blink or a wave when nothing's on. They are read from software already installed; Perch bundles no artwork, and an agent without a pet shows its logo. Reduce Motion keeps them still.
 - **Folders** sets the folder a new chat works in: one the agent has used before, or any other with Choose Folder…. The input says which ("Ask anything in NOTCHY…").
 - **The agent's name ⌄** opens the agent picker: Automatic (follow the agent you're using) or a specific agent, each with what it's doing on this Mac ("2 sessions in VS Code", "Not running").
