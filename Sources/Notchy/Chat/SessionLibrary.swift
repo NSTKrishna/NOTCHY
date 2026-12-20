@@ -54,6 +54,14 @@ final class SessionLibrary {
         }
     }
 
+    /// The title a saved session is listed under.
+    func title(of session: AgentSessionSummary) async -> String? {
+        let path = session.path, agentID = session.agentID, modified = session.updated
+        return await Task.detached(priority: .userInitiated) {
+            AgentSessionLog.summary(agentID: agentID, path: path, modified: modified)?.title
+        }.value
+    }
+
     /// The conversation in a saved session, as finished turns.
     func transcript(of session: AgentSessionSummary) async -> [AgentTurn] {
         let path = session.path, agentID = session.agentID

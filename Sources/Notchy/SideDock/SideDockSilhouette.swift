@@ -10,6 +10,14 @@ struct SideDockSilhouette: Shape {
     var corner: CGFloat
     /// The curves out to the screen's edge, above and below the dock's own height.
     var flare: CGFloat
+    /// Open along the screen's edge, for drawing a line around the dock but not down the screen.
+    var isOpenAtEdge = false
+
+    var edge: SideDockSilhouette {
+        var line = self
+        line.isOpenAtEdge = true
+        return line
+    }
 
     var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>> {
         get { AnimatablePair(AnimatablePair(size.width, size.height), AnimatablePair(corner, flare)) }
@@ -36,7 +44,7 @@ struct SideDockSilhouette: Shape {
         path.addQuadCurve(to: CGPoint(x: left + corner, y: bottom), control: CGPoint(x: left, y: bottom))
         path.addLine(to: CGPoint(x: right - flare, y: bottom))
         path.addQuadCurve(to: CGPoint(x: right, y: bottom + flare), control: CGPoint(x: right, y: bottom))
-        path.closeSubpath()
+        if !isOpenAtEdge { path.closeSubpath() }
         return path
     }
 }

@@ -2,7 +2,7 @@ import Carbon.HIToolbox
 import Foundation
 
 /// System-wide keyboard shortcuts through Carbon's hot-key API, which needs no Accessibility
-/// permission. NOTCHY registers its shortcuts only while the notch is open, so ⌥A and ⌥B still
+/// permission. The page shortcuts are registered only while the notch or side dock is open, so they still
 /// type "å" and "∫" everywhere else.
 @MainActor
 final class HotKeys {

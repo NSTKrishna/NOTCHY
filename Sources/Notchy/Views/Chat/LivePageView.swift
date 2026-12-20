@@ -360,7 +360,6 @@ private struct LiveSessionDetail: View {
                                                      updated: session.lastEvent, path: session.path))
                 model.openChat()
             }
-            .disabled(chat.isRunning)
             .help(session.isLive() ? "Continue this session in the notch; it keeps running in \(session.host ?? "its app") too"
                                    : "Continue this session in the notch")
             if let app = HostApp(host: session.host) {

@@ -35,10 +35,12 @@ final class NotchWindowController {
     /// A chat was just chosen in the side dock, at the far edge of the screen: the notch waits open
     /// until this time for the pointer to reach it.
     private var awaitPointerUntil = Date.distantPast
-    /// Waiting for that pointer. Someone typing hasn't moved the mouse: while the notch has the
-    /// keyboard it stays, until they click elsewhere or press Escape.
+    /// Waiting for that pointer. Someone typing hasn't moved the mouse: with something typed, or
+    /// its answer on the way, the notch stays until they click elsewhere or press Escape.
     private var awaitsPointer: Bool {
-        awaitPointerUntil != .distantPast && (Date.now < awaitPointerUntil || panel.isKeyWindow)
+        guard awaitPointerUntil != .distantPast else { return false }
+        return Date.now < awaitPointerUntil
+            || (panel.isKeyWindow && (!model.chat.draft.isEmpty || model.chat.isRunning))
     }
     private var menuIsOpen = false
     /// Takes files dragged onto the notch; see `DropCatcherView`.
@@ -64,6 +66,8 @@ final class NotchWindowController {
     var isOpen: Bool { model.isOpen }
     /// Called once the notch has opened (`true`) or closed (`false`).
     var onOpenChange: ((Bool) -> Void)?
+    /// Whether the side dock is open: its live lists update at once too, rather than cross-fading.
+    var isSideDockOpen: () -> Bool = { false }
 
     init(chat: ChatController, settings: NotchSettings, openSettings: @escaping () -> Void) {
         self.settings = settings
@@ -88,7 +92,6 @@ final class NotchWindowController {
         dismiss = { [weak self] in self?.setOpen(false) }
         dropCatcher.onTargetChange = { [weak self] targeted in self?.dropTargetChanged(targeted) }
         dropCatcher.onDrop = { [weak self] pasteboard in self?.dropped(pasteboard) ?? false }
-        model.onShapeChange = { [weak self] in self?.updateHitTesting() }
 
         let model = self.model
         chat.onReplyEnded = { [weak self] in
@@ -117,8 +120,8 @@ final class NotchWindowController {
         // The closed preview springs as it comes and goes. With the notch open, the same updates
         // (a live session's next step, a reply finishing) apply at once: animating them made the
         // open notch cross-fade its whole content on every update.
-        chat.onPreviewChange = { change in
-            if model.isOpen { change() } else { withAnimation(NotchMotion.preview, change) }
+        chat.onPreviewChange = { [weak self] change in
+            if model.isOpen || self?.isSideDockOpen() == true { change() } else { withAnimation(NotchMotion.preview, change) }
         }
     }
 
@@ -214,7 +217,10 @@ final class NotchWindowController {
         // Typing keeps the notch open; once the user clicks elsewhere, it may close again.
         observers.append(center.addObserver(forName: NSWindow.didResignKeyNotification,
                                             object: panel, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.pointerMoved() }
+            MainActor.assumeIsolated {
+                self?.awaitPointerUntil = .distantPast // They clicked elsewhere: no more waiting.
+                self?.pointerMoved()
+            }
         })
         // Switching to another app or desktop puts the notch away rather than carrying it along.
         let workspace = NSWorkspace.shared.notificationCenter
@@ -341,11 +347,8 @@ final class NotchWindowController {
     /// Opens the notch on a chat chosen in the side dock, ready to type in. The pointer is still at
     /// the screen's edge: the notch waits a few seconds for it, then follows it as usual.
     func openOnChat() {
-        let isNewChat = model.chat.current == nil
         awaitPointerUntil = .now.addingTimeInterval(6)
         setOpen(true)
-        // Opening an empty notch joins a session working elsewhere; New chat was asked for instead.
-        if isNewChat { model.chat.newConversation() }
         panel.makeKey()
         model.inputFocusRequest += 1
         Task { @MainActor [weak self] in

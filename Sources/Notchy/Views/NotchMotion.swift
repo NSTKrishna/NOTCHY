@@ -85,13 +85,3 @@ extension AnyTransition {
         )
     }
 }
-
-extension AnyTransition {
-    /// Switching between the chat and the History / Folders pages: a quick cross-fade with a slight lift.
-    static var notchPage: AnyTransition {
-        .asymmetric(
-            insertion: .opacity.combined(with: .offset(y: 6)).animation(.easeOut(duration: 0.22).delay(0.05)),
-            removal: .opacity.animation(.easeIn(duration: 0.1))
-        )
-    }
-}

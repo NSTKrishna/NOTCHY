@@ -43,7 +43,12 @@ struct NotchChatView: View {
             }
 
             Group {
-                if chat.agent == nil {
+                if chat.agent == nil, !chat.hasLookedForAgents {
+                    Text("Looking for coding agents…")
+                        .font(.system(size: 13))
+                        .foregroundStyle(theme.secondaryText)
+                        .frame(maxWidth: .infinity, minHeight: NotchViewModel.Layout.inputHeight)
+                } else if chat.agent == nil {
                     ChooseAgentPrompt(openSettings: openSettings)
                 } else {
                     Composer(chat: chat, settings: model.settings, focusRequest: model.inputFocusRequest,
@@ -166,7 +171,11 @@ private struct InputBar: View {
     private var placeholder: String {
         if chat.voice.isListening { return "Listening…" }
         if chat.currentOutsideSession != nil { return "Message this session…" }
-        return chat.attachments.isEmpty ? "Ask anything…" : "Add a message, or just send"
+        if !chat.attachments.isEmpty { return "Add a message, or just send" }
+        // A new chat works in the project folder: say which, where it matters.
+        let folder = chat.projectFolder
+        guard chat.current == nil, folder.standardizedFileURL.path != NSHomeDirectory() else { return "Ask anything…" }
+        return "Ask anything in \(folder.lastPathComponent)…"
     }
 
     var body: some View {

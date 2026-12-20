@@ -17,7 +17,7 @@ struct NotchPageView: View {
             }
 
             ScrollView(.vertical, showsIndicators: false) {
-                Group {
+                VStack(alignment: .leading, spacing: 2) {
                     switch model.page {
                     case let .history(folder): HistoryList(model: model, agent: agent, folder: folder)
                     case .folders: FolderList(model: model, agent: agent)
@@ -47,8 +47,8 @@ struct NotchPageView: View {
                 }
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(theme.primaryText.opacity(0.8))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
+                .padding(.horizontal, 9)
+                .frame(height: 24)
                 .background(Capsule().fill(theme.accent.opacity(0.18)))
                 .contentShape(Capsule())
             }
@@ -89,37 +89,6 @@ private struct HistoryList: View {
 
     var body: some View {
         let sessions = model.chat.library.sessions(for: agent.id, in: folder)
-        let running = folder == nil ? model.chat.runningConversations : []
-        if !running.isEmpty {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Running now")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(theme.tertiaryText)
-                    .padding(.leading, 10)
-                    .padding(.bottom, 2)
-                ForEach(running) { conversation in
-                    let activity = conversation.turns.last.map { NotchActivity.from($0) }
-                    let waiting = model.chat.runtime.approvals.pending(for: conversation.id.uuidString).count
-                    PageRow(
-                        title: conversation.title,
-                        // What needs you comes first: a long line loses its middle.
-                        detail: [waiting > 0 ? "\(waiting) waiting for you" : nil,
-                                 conversation.agentName, activity?.label,
-                                 conversation.workingDirectory.lastPathComponent].compactMap { $0 }.joined(separator: " · "),
-                        systemImage: waiting > 0 ? "exclamationmark.bubble" : "bolt.horizontal.circle",
-                        isCurrent: model.chat.current?.id == conversation.id
-                    ) {
-                        model.chat.open(conversation)
-                        model.openChat()
-                    }
-                }
-                Text("Past sessions")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(theme.tertiaryText)
-                    .padding(.leading, 10)
-                    .padding(.top, 10)
-            }
-        }
         if sessions.isEmpty {
             EmptyPageMessage(text: model.chat.library.loading.contains(agent.id)
                              ? "Reading \(agent.definition.name)'s sessions…"
@@ -135,7 +104,7 @@ private struct HistoryList: View {
                                  session.updated.formatted(.relative(presentation: .named))]
                             .compactMap { $0 }.joined(separator: " · "),
                         systemImage: hasDraft ? "pencil.line" : "bubble.left",
-                        isCurrent: model.chat.current?.agentSessionID == session.id
+                        isCurrent: model.chat.currentSessionID == session.id
                     ) {
                         model.chat.openSession(session)
                         model.openChat()
@@ -155,6 +124,10 @@ private struct FolderList: View {
 
     var body: some View {
         let folders = model.chat.library.folders(for: agent.id)
+        // Anywhere else on the Mac.
+        PageRow(title: "Choose Folder…", detail: "Start a chat in any folder", systemImage: "folder.badge.plus") {
+            if model.chat.chooseProjectFolder() { model.openChat() }
+        }
         if folders.isEmpty {
             EmptyPageMessage(text: model.chat.library.loading.contains(agent.id)
                              ? "Reading \(agent.definition.name)'s sessions…"
@@ -214,13 +187,15 @@ private struct PageRow: View {
                     }
                     Spacer(minLength: 0)
                 }
+                // Inside the button: the whole row that lights up can be clicked.
+                .padding(.leading, 10)
+                .padding(.trailing, trailing == nil ? 10 : 0)
+                .padding(.vertical, 7)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if let trailing { trailing }
+            if let trailing { trailing.padding(.trailing, 10) }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
             .fill(hover.isHovering ? theme.accent.opacity(0.14) : (isCurrent ? theme.raised : .clear)))
         .onHover { hover.isHovering = $0 }
@@ -243,8 +218,9 @@ private struct SessionCountButton: View {
             .fixedSize()
             .foregroundStyle(theme.secondaryText)
             .padding(.horizontal, 8)
-            .padding(.vertical, 4)
+            .frame(height: 24)
             .background(Capsule().fill(theme.raised))
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .help("Sessions in this folder")

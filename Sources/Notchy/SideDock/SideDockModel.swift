@@ -5,7 +5,7 @@ import NotchyCore
 
 /// State of the side dock: the small tab on the right edge of the screen, with the logo of the
 /// agent in use, that pulls out into everything that isn't the chat itself (past chats, folders,
-/// live sessions, the agent, its model and the project folder).
+/// live sessions, the agent and its model).
 ///
 /// The chat lives in the notch at the top. The two share one `ChatController`: what's chosen here
 /// opens up there (`openChat`).
@@ -35,7 +35,7 @@ final class SideDockModel {
     }
 
     /// A picker opened from the dock's header, shown as a card over the list.
-    enum Picker: Equatable { case agent, model, folder }
+    enum Picker: Equatable { case agent, model }
 
     var geometry: SideDockGeometry
     var isOpen = false
@@ -60,8 +60,11 @@ final class SideDockModel {
     }
 
     /// The size the dock is drawn at right now.
-    var shapeSize: CGSize {
-        if isOpen { return geometry.openSize }
+    var shapeSize: CGSize { isOpen ? geometry.openSize : closedSize }
+
+    /// The closed tab's size, whether or not the dock is open right now: its logo is laid out in
+    /// this, so it stays at the edge while the dock opens and closes around it.
+    var closedSize: CGSize {
         var size = SideDockGeometry.tabSize
         if isHovering, settings.hoverSwell {
             size.width += SideDockGeometry.hoverSwell.width

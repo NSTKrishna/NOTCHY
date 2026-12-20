@@ -27,10 +27,14 @@ final class SideDockController {
     private var menuIsOpen = false
     /// Where the tab was pressed, while it's being dragged out.
     private var pullStart: CGPoint?
+    /// When hover last opened it. A press right after that was meant for the tab.
+    private var hoverOpenedAt = Date.distantPast
+    /// The button is still down from a press that opened the dock (or was meant to).
+    private var opensWithPress = false
     /// ⌥A, ⌥B, ⌥L, registered only while the notch or the dock is open (they type characters).
     private var pageKeys: HotKeys?
     private var notchIsOpen = false
-    /// Development aid: `NOTCHY_DOCK=history|folders|live|live-detail|agent|model|folder` keeps the dock
+    /// Development aid: `NOTCHY_DOCK=history|folders|live|live-detail|agent|model` keeps the dock
     /// open on that list (or with that picker), to inspect it without hovering.
     private let pinned = ProcessInfo.processInfo.environment["NOTCHY_DOCK"]
 
@@ -38,7 +42,7 @@ final class SideDockController {
         self.settings = settings
         model = SideDockModel(geometry: Self.currentGeometry(settings.display), chat: chat, settings: settings)
         panel = NotchPanel(frame: model.geometry.panelFrame)
-        // Nothing in the dock is typed into: clicking it leaves the keyboard where it was.
+        // Clicking the dock leaves the keyboard where it was. (Selecting text in it does take it.)
         panel.becomesKeyOnlyIfNeeded = true
         let hosting = NSHostingView(rootView: SideDockRootView(model: model, openSettings: openSettings))
         hosting.sizingOptions = []
@@ -109,6 +113,8 @@ final class SideDockController {
         pendingTransition?.cancel()
     }
 
+    var isOpen: Bool { model.isOpen }
+
     func close() { setOpen(false) }
 
     /// The notch opened or closed: the page shortcuts work while either is open.
@@ -137,10 +143,13 @@ final class SideDockController {
 
     private func pointerMoved() {
         guard pinned == nil else { return }
+        // The button came up without the dock hearing of it (the screen locked, a display went away).
+        if NSEvent.pressedMouseButtons & 1 == 0 { endPull() }
         let pointer = NSEvent.mouseLocation
         let geometry = model.geometry
-        // Runs for every pointer move on screen: closed and far from the edge, there's nothing to do.
-        if !model.isOpen, !model.isHovering, pendingTarget == nil, pullStart == nil,
+        // Runs for every pointer move on screen: closed and far from the edge, there's nothing to do,
+        // once the panel has stopped taking the mouse.
+        if !model.isOpen, !model.isHovering, pendingTarget == nil, pullStart == nil, panel.ignoresMouseEvents,
            pointer.x < geometry.area.maxX - 80 || pointer.x > geometry.area.maxX + 4 {
             return
         }
@@ -159,7 +168,7 @@ final class SideDockController {
                 if hovering { Haptics.play(settings) }
             }
             // With "Open on Hover" off, it opens with a click or a pull.
-            target = hovering && settings.expandOnHover
+            target = hovering && settings.expandOnHover && !model.chat.isShowingPicker
         } else {
             if inside { waitsForPointerUntil = .distantPast }
             if menuIsOpen || model.chat.isShowingPicker || busy || Date.now < waitsForPointerUntil { target = true }
@@ -178,6 +187,7 @@ final class SideDockController {
             guard !Task.isCancelled, let self else { return }
             self.pendingTransition = nil
             self.pendingTarget = nil
+            if target { self.hoverOpenedAt = .now }
             self.setOpen(target)
         }
     }
@@ -204,15 +214,28 @@ final class SideDockController {
             model.isHovering = false
             model.pull = 0
         }
-        if !open {
+        if open {
+            // Once it has opened: reading agents and models mid-animation would cost it frames.
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(450))
+                if let self, self.model.isOpen { self.model.chat.sideDockDidOpen() }
+            }
+        } else {
             model.closePicker()
             waitsForPointerUntil = .distantPast
+            opensWithPress = false
+            if panel.isKeyWindow {
+                // Text was selected in it: hand the keyboard back to the app the user was in.
+                panel.orderOut(nil)
+                panel.orderFrontRegardless()
+            }
         }
         updatePageKeys()
         updateHitTesting()
     }
 
     private func closeForSwitch() {
+        endPull()
         guard model.isOpen, !model.chat.isShowingPicker else { return }
         setOpen(false)
     }
@@ -232,11 +255,20 @@ final class SideDockController {
         let pointer = NSEvent.mouseLocation
         switch type {
         case .leftMouseDown:
-            guard window == panel.windowNumber, !model.isOpen else { return false }
+            guard window == panel.windowNumber else { return false }
+            if model.isOpen {
+                // Hover opened it just as the tab was pressed: that press isn't for what is under it now.
+                let tab = model.geometry.rect(CGSize(width: SideDockGeometry.tabSize.width + SideDockGeometry.hoverSwell.width,
+                                                     height: SideDockGeometry.tabSize.height + SideDockGeometry.hoverSwell.height))
+                opensWithPress = Date.now.timeIntervalSince(hoverOpenedAt) < 0.45 && tab.contains(pointer)
+                return opensWithPress
+            }
+            guard model.geometry.rect(model.shapeSize).insetBy(dx: -2, dy: -2).contains(pointer) else { return false }
             cancelPendingTransition()
             pullStart = pointer
             return true
         case .leftMouseDragged:
+            if opensWithPress { return true }
             guard let start = pullStart else {
                 pointerMoved()
                 return false
@@ -246,9 +278,19 @@ final class SideDockController {
             if progress >= 1 {
                 Haptics.play(settings)
                 setOpen(true)
+                opensWithPress = true
             }
             return true
         case .leftMouseUp:
+            if opensWithPress {
+                opensWithPress = false
+                // Pulled out past its own width: it waits for the pointer to come back to it.
+                if !model.geometry.wantsOpen(pointer: pointer, isOpen: true, shapeSize: model.shapeSize) {
+                    waitsForPointerUntil = .now.addingTimeInterval(3)
+                    recheck(after: 3.1)
+                }
+                return true
+            }
             guard let start = pullStart else { return false }
             pullStart = nil
             let moved = hypot(pointer.x - start.x, pointer.y - start.y)
@@ -266,9 +308,17 @@ final class SideDockController {
         }
     }
 
+    /// Lets go of a tab being dragged out.
+    private func endPull() {
+        guard pullStart != nil else { return }
+        pullStart = nil
+        withAnimation(NotchMotion.hover) { model.pull = 0 }
+    }
+
     // MARK: - Screens
 
     private func relayout() {
+        endPull()
         setOpen(false)
         model.geometry = Self.currentGeometry(settings.display)
         panel.setFrame(model.geometry.panelFrame, display: true)
@@ -320,7 +370,6 @@ final class SideDockController {
             switch pinned {
             case "agent": self.model.togglePicker(.agent)
             case "model": self.model.togglePicker(.model)
-            case "folder": self.model.togglePicker(.folder)
             default: break
             }
         }

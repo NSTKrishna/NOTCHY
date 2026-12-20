@@ -4,7 +4,7 @@ import NotchyCore
 
 // MARK: - Picker card
 
-/// The card a header chip opens: dark, themed, anchored under the header inside the notch.
+/// The card a field in the side dock opens: dark and themed, over the list below it.
 struct PickerCard<Content: View>: View {
     @Environment(\.notchTheme) private var theme
     let width: CGFloat
@@ -49,8 +49,6 @@ struct PickerRow: View {
     var subtitle: String?
     /// A dot before the subtitle, such as green for "running".
     var subtitleDot: Color?
-    /// A keyboard shortcut shown on the right, such as "⌥A".
-    var shortcut: String?
     var isSelected = false
     var accent = false
     let action: () -> Void
@@ -87,15 +85,6 @@ struct PickerRow: View {
                     }
                 }
                 Spacer(minLength: 8)
-                if let shortcut {
-                    Text(shortcut)
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
-                        .foregroundStyle(theme.secondaryText)
-                        .padding(.horizontal, 6)
-                        .frame(height: 19)
-                        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.white.opacity(0.07)))
-                        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.white.opacity(0.08)))
-                }
                 if isSelected {
                     Image(systemName: "checkmark")
                         .font(.system(size: 11, weight: .bold))
@@ -239,53 +228,5 @@ private struct EffortPill: View {
         .buttonStyle(.plain)
         .onHover { hover.isHovering = $0 }
         .animation(.spring(response: 0.25, dampingFraction: 0.8), value: isSelected)
-    }
-}
-
-// MARK: - Folder
-
-/// The folder the agent works in: the current one, recent ones, and a way to choose another.
-struct FolderPickerCard: View {
-    @Environment(\.notchTheme) private var theme
-    let chat: ChatController
-    let width: CGFloat
-    let close: () -> Void
-
-    private var folders: [URL] {
-        var seen = Set<String>()
-        return ([chat.projectFolder] + chat.recentFolders).filter { seen.insert($0.standardizedFileURL.path).inserted }
-    }
-
-    var body: some View {
-        PickerCard(width: width) {
-            PickerSectionTitle(title: "Project folder")
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 2) {
-                    ForEach(folders, id: \.self) { folder in
-                        let isCurrent = folder.standardizedFileURL == chat.projectFolder.standardizedFileURL
-                        PickerRow(systemImage: isCurrent ? "folder.fill" : "folder",
-                                  title: folder.lastPathComponent,
-                                  subtitle: ExecutableSearchPath.abbreviatingHome(folder.deletingLastPathComponent().path,
-                                                                                  home: NSHomeDirectory()),
-                                  isSelected: isCurrent) {
-                            if !isCurrent { chat.setProjectFolder(folder) }
-                            close()
-                        }
-                    }
-                }
-            }
-            .frame(maxHeight: 220)
-            .fixedSize(horizontal: false, vertical: true)
-
-            Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1).padding(.horizontal, 8).padding(.vertical, 4)
-            PickerRow(systemImage: "plus.circle", title: "Choose Folder…", accent: true) {
-                close()
-                chat.chooseProjectFolder()
-            }
-            PickerRow(systemImage: "arrow.up.forward.app", title: "Show in Finder") {
-                NSWorkspace.shared.activateFileViewerSelecting([chat.projectFolder])
-                close()
-            }
-        }
     }
 }

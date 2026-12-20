@@ -22,11 +22,6 @@ struct SideDockRootView: View {
         ZStack(alignment: .trailing) {
             silhouette.fill(.black)
 
-            SideDockTab(model: model)
-                .frame(width: size.width, height: size.height)
-                .opacity(model.isOpen ? 0 : 1)
-                .animation(NotchMotion.content(opening: !model.isOpen), value: model.isOpen)
-
             // Built when it opens (its lists are lazy) and gone once closed, so nothing in it ticks
             // while the dock is put away. Laid out at the open size: the outline only reveals it.
             if model.isOpen {
@@ -37,8 +32,17 @@ struct SideDockRootView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
         .clipShape(silhouette)
+        // Over the clipped dock rather than in it: its loader turns for hours, and a mask as big as
+        // the open dock would be composited with every frame of it.
+        .overlay(alignment: .trailing) {
+            SideDockTab(model: model)
+                .frame(width: model.closedSize.width, height: model.closedSize.height)
+                .opacity(model.isOpen ? 0 : 1)
+                .animation(NotchMotion.content(opening: !model.isOpen), value: model.isOpen)
+                .allowsHitTesting(false)
+        }
         // A hairline, so the black tab can be seen over a black window.
-        .overlay { silhouette.stroke(Color.white.opacity(model.isOpen ? 0.1 : 0.16), lineWidth: 1) }
+        .overlay { silhouette.edge.stroke(Color.white.opacity(model.isOpen ? 0.1 : 0.16), lineWidth: 1) }
         .environment(\.colorScheme, .dark)
         .environment(\.notchTheme, theme)
         .tint(theme.accent)
@@ -64,10 +68,12 @@ private struct SideDockTab: View {
 
     var body: some View {
         let agent = model.chat.agent
-        let working = model.chat.workingCount
+        let working = model.settings.showActivityWhileClosed ? model.chat.workingCount : 0
+        // Amber when something is waiting for the user's approval.
+        let needsYou = !model.chat.pendingApprovals.isEmpty
         ZStack {
             if working > 0, !model.isOpen {
-                ActivitySpinner(color: theme.accent, size: 26, lineWidth: 1.8)
+                ActivitySpinner(color: needsYou ? theme.activityColor(.waiting) : theme.accent, size: 26, lineWidth: 1.8)
                     .transition(.opacity.combined(with: .scale(scale: 0.7)))
             }
             if let agent {
@@ -100,7 +106,7 @@ private struct SideDockContent: View {
         VStack(spacing: 10) {
             header
             if let agent = chat.agent {
-                fields(agent)
+                modelField(agent)
                 ZStack(alignment: .top) {
                     VStack(spacing: 8) {
                         SideDockTabs(model: model)
@@ -145,18 +151,12 @@ private struct SideDockContent: View {
         .frame(height: 36)
     }
 
-    private func fields(_ agent: DetectedAgent) -> some View {
-        HStack(spacing: 8) {
-            SideDockField(systemImage: "cpu", title: chat.modelLabel(for: agent),
-                          detail: chat.effort(for: agent).map { AgentModels.effortName($0) },
-                          isOpen: model.picker == .model) { model.togglePicker(.model) }
-                .help("Model and effort")
-                .accessibilityLabel("Model: \(chat.modelLabel(for: agent))")
-            SideDockField(systemImage: "folder", title: chat.projectFolder.lastPathComponent, detail: nil,
-                          isOpen: model.picker == .folder) { model.togglePicker(.folder) }
-                .help("Working in \(ExecutableSearchPath.abbreviatingHome(chat.projectFolder.path, home: NSHomeDirectory()))")
-                .accessibilityLabel("Project folder: \(chat.projectFolder.lastPathComponent)")
-        }
+    private func modelField(_ agent: DetectedAgent) -> some View {
+        SideDockField(systemImage: "cpu", title: chat.modelLabel(for: agent),
+                      detail: chat.effort(for: agent).map { AgentModels.effortName($0) + " effort" },
+                      isOpen: model.picker == .model) { model.togglePicker(.model) }
+            .help("Model and effort, from your next message on")
+            .accessibilityLabel("Model: \(chat.modelLabel(for: agent))")
     }
 
     /// The open picker, over the list (which dims, and closes it when clicked).
@@ -172,7 +172,6 @@ private struct SideDockContent: View {
                     switch picker {
                     case .agent: AgentPickerCard(chat: chat, width: width, close: model.closePicker)
                     case .model: ModelPickerCard(chat: chat, agent: agent, width: width, close: model.closePicker)
-                    case .folder: FolderPickerCard(chat: chat, width: width, close: model.closePicker)
                     }
                 }
                 .id(picker)
@@ -187,11 +186,17 @@ private struct SideDockContent: View {
 
     private var noAgent: some View {
         VStack(spacing: 6) {
-            Text("No coding agent found").font(.system(size: 13, weight: .semibold))
-            Text("Install Claude Code or Codex, or turn one back on in Settings.")
-                .font(.system(size: 11.5))
-                .foregroundStyle(theme.secondaryText)
-                .multilineTextAlignment(.center)
+            Text(chat.hasLookedForAgents ? "No coding agent found" : "Looking for coding agents…").font(.system(size: 13, weight: .semibold))
+            if chat.hasLookedForAgents {
+                Text("Install Claude Code or Codex, or turn one back on in Settings.")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(theme.secondaryText)
+                    .multilineTextAlignment(.center)
+            }
+            // An agent's app can be at work without the command-line tool the chat needs.
+            if !chat.live.sessions.isEmpty {
+                LivePageView(model: model).padding(.top, 14)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

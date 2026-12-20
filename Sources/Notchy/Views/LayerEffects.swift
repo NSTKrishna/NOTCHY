@@ -269,6 +269,7 @@ final class SpinnerView: NSView {
     private let track = CAShapeLayer()
     private let arc = CAShapeLayer()
     private var size: CGFloat = 0
+    private var lineWidth: CGFloat = 0
     private var color: NSColor?
 
     override init(frame: NSRect) {
@@ -288,8 +289,9 @@ final class SpinnerView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     func configure(color: NSColor, size: CGFloat, lineWidth line: CGFloat) {
-        if size != self.size {
+        if size != self.size || line != lineWidth {
             self.size = size
+            lineWidth = line
             let bounds = CGRect(x: 0, y: 0, width: size, height: size)
             let path = CGPath(ellipseIn: bounds.insetBy(dx: line / 2, dy: line / 2), transform: nil)
             CATransaction.begin()

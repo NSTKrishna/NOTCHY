@@ -29,8 +29,8 @@ switch between Claude Code and Codex sessions from there, without opening either
 
 A small black tab in the middle of the screen's right edge, with the logo of the agent you're using (Claude's on Claude, Codex's on Codex) and a loader around it while anything works. Rest the pointer on it, click it, or drag it out to the left. It holds everything that isn't the chat:
 
-- **Top:** the agent (click to switch), New chat, Settings, the model and effort, and the project folder.
-- **Chats, Folders, Live:** past sessions, the folders the agent has worked in, and every session working now, each followed step by step.
+- **Top:** the agent (click to switch), New chat, Settings, and the model and effort.
+- **Chats, Folders, Live:** past sessions, the folders the agent has worked in (or any other, with Choose Folder…), and every session working now, each followed step by step.
 
 Choosing a chat, or starting one, puts the dock away and opens the notch on it, ready to type.
 
@@ -38,7 +38,7 @@ Details:
 - Click the input to type. While you type, the notch stays open. Click elsewhere or press Esc to put it away. Switching to another app or desktop closes it too.
 - **Model ⌄** picks the model and effort, applied from the next message. Claude Code offers its family aliases (Fable, Opus, Sonnet, Haiku). Codex lists the models in its own `models_cache.json`, and its default comes from `config.toml`.
 - **Logos** are read from software already installed: the Claude app or the Claude Code editor extension, and the Codex app. Perch bundles no brand artwork; anything else falls back to a plain tile.
-- **Project folder ⌄** sets the folder the agent runs in. Recent folders are one click away. A new folder starts a new conversation.
+- **Folders** sets the folder a new chat works in: one the agent has used before, or any other with Choose Folder…. The input says which ("Ask anything in NOTCHY…").
 - **The agent logo ⌄** opens the agent picker: Automatic (follow the agent you're using) or a specific agent, each with what it's doing on this Mac ("2 sessions in VS Code", "Not running").
 - **+**, dropping files on the notch, or **⌘V** attaches files. Their paths are added to your message, and files can be sent without typing anything.
   - Attachments sit inside the input bar: pictures as previews, other files as cards with their kind and size.
@@ -146,7 +146,7 @@ of the main display.
 ```sh
 NOTCHY_PIN_OPEN=1 .build/Perch.app/Contents/MacOS/Perch           # keep the notch open
 NOTCHY_SEND="Explain this repo" .build/Perch.app/Contents/MacOS/Perch   # send one prompt at launch
-NOTCHY_DOCK=history .build/Perch.app/Contents/MacOS/Perch            # keep the side dock open (or folders, live, live-detail, agent, model, folder)
+NOTCHY_DOCK=history .build/Perch.app/Contents/MacOS/Perch            # keep the side dock open (or folders, live, live-detail, agent, model)
 NOTCHY_SETTINGS=appearance .build/Perch.app/Contents/MacOS/Perch               # open the menu bar panel on a section
 NOTCHY_DEMO_CYCLE=1 .build/Perch.app/Contents/MacOS/Perch                      # open/close on a loop, to record the animation
 NOTCHY_ATTACH="/a.png:/b.txt" .build/Perch.app/Contents/MacOS/Perch            # attach files at launch, as a drop would

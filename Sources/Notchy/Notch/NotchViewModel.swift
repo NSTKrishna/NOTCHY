@@ -108,9 +108,6 @@ final class NotchViewModel {
         return width
     }
 
-    /// Set by the window controller: resizes the window at the same moment the notch starts to
-    /// change, so the first frames of the animation are never clipped.
-    @ObservationIgnored var onShapeChange: (() -> Void)?
 
     /// The size the notch is drawn at right now.
     var shapeSize: CGSize {

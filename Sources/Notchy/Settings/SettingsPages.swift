@@ -17,7 +17,7 @@ struct SimpleSettings: View {
                 SettingsRow(title: "Launch at Login", subtitle: settings.launchAtLoginError) {
                     Toggle("", isOn: $settings.launchAtLogin).toggleStyle(.switch).labelsHidden()
                 }
-                SettingsRow(title: "Open on Hover", subtitle: settings.expandOnHover ? nil : "Off: click the notch to open it") {
+                SettingsRow(title: "Open on Hover", subtitle: settings.expandOnHover ? nil : "Off: click the notch or the side tab to open it") {
                     Toggle("", isOn: $settings.expandOnHover).toggleStyle(.switch).labelsHidden()
                 }
                 SettingsRow(title: "Theme") {

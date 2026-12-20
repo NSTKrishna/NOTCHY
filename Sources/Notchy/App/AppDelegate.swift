@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let dock = SideDockController(chat: chat, settings: preferences) { [weak self] in self?.menuBar.show() }
         dock.model.onOpenChat = { [weak controller] in controller?.openOnChat() }
         controller.onOpenChange = { [weak dock] isOpen in dock?.notchChanged(isOpen: isOpen) }
+        controller.isSideDockOpen = { [weak dock] in dock?.isOpen ?? false }
         controller.start()
         dock.start()
         sideDock = dock

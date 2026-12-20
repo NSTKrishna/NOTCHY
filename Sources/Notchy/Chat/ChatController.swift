@@ -19,13 +19,30 @@ final class ChatController {
         var agentSessionID: String?
         var turns: [AgentTurn] = []
         var updated = Date.now
+        /// The title a reopened session is listed under. Its transcript may load later, or start
+        /// partway through a long session.
+        var savedTitle: String?
 
-        var title: String { turns.first?.prompt ?? "New conversation" }
+        var title: String { savedTitle ?? turns.first?.prompt ?? "New conversation" }
     }
 
     private(set) var conversations: [Conversation] = []
     private(set) var currentID: UUID? {
-        didSet { if currentID != oldValue { rememberCurrentSession() } }
+        didSet {
+            guard currentID != oldValue else { return }
+            noteCurrentIdentity()
+            rememberCurrentSession()
+        }
+    }
+    /// The agent and session of the conversation on screen. Kept on their own because views that only
+    /// need these would otherwise be redrawn by every word streamed into `conversations`.
+    private(set) var currentAgentID: String?
+    private(set) var currentSessionID: String?
+
+    private func noteCurrentIdentity() {
+        let current = current
+        if currentAgentID != current?.agentID { currentAgentID = current?.agentID }
+        if currentSessionID != current?.agentSessionID { currentSessionID = current?.agentSessionID }
     }
     var draft = ""
     private(set) var attachments: [URL] = []
@@ -44,8 +61,9 @@ final class ChatController {
     }
     private(set) var projectFolder: URL
     private(set) var recentFolders: [URL]
-    /// A reply finished (or failed) while the notch was closed and hasn't been seen yet.
-    private(set) var hasUnseenReply = false
+    /// The conversation whose reply finished (or failed) while the notch was closed and hasn't been
+    /// seen yet. Not always the one on screen: several can run side by side.
+    private(set) var unseenReplyID: UUID?
 
     /// How long "Done" stays in the closed notch after a reply finishes.
     static let doneShowsFor: Double = 5
@@ -57,9 +75,9 @@ final class ChatController {
     private(set) var unseenOutsideSessionID: String?
     /// Sessions NOTCHY itself has run, which already show as its own conversations.
     @ObservationIgnored private var startedHere: Set<String> = []
-    /// A live session elsewhere the user turned down (by choosing New chat while it ran), so the
-    /// notch doesn't switch back to it.
-    @ObservationIgnored private var declinedTarget: String?
+    /// Sessions elsewhere the user turned down, by choosing a new chat, an agent or a folder while
+    /// they were around: the notch doesn't switch to them by itself. Ones that start later still join.
+    @ObservationIgnored private var declinedTargets: Set<String> = []
 
     /// Voice input, Perch's own (not the system's dictation).
     let voice = VoiceInput()
@@ -123,7 +141,7 @@ final class ChatController {
         }
         // Until its transcript has loaded, a reopened session keeps the title it was saved with.
         let saved = defaults.dictionary(forKey: Self.lastSessionKey) as? [String: String]
-        let title = current.turns.first?.prompt ?? (saved?["id"] == id ? saved?["title"] : nil) ?? current.title
+        let title = current.savedTitle ?? current.turns.first?.prompt ?? (saved?["id"] == id ? saved?["title"] : nil) ?? current.title
         defaults.set(["id": id, "agentID": current.agentID, "title": title,
                       "folder": current.workingDirectory.path], forKey: Self.lastSessionKey)
     }
@@ -156,9 +174,14 @@ final class ChatController {
     private func targetIfIdle(_ session: LiveSession) {
         guard current == nil, !isRunning, attachments.isEmpty,
               draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              session.id != declinedTarget, !startedHere.contains(session.id),
+              !declinedTargets.contains(session.id), !startedHere.contains(session.id),
+              pickedAgentID == nil || pickedAgentID == session.agentID,
               store.chatCapable.contains(where: { $0.id == session.agentID }) else { return }
         openSession(summary(of: session), pickingAgent: false)
+    }
+
+    private func declineSessionsElsewhere() {
+        declinedTargets.formUnion(live.sessions.map(\.id))
     }
 
     /// A live session as History knows sessions, to open it in the notch.
@@ -224,8 +247,11 @@ final class ChatController {
         if started {
             if unseenOutsideSessionID == session.id { changingPreview { unseenOutsideSessionID = nil } }
             targetIfIdle(session)
+            store.refreshForNotch() // Which agent is in use may have changed: the side dock's logo follows it.
             return
         }
+        // The session on screen went on elsewhere: show what it did there.
+        if let current, current.agentSessionID == session.id { reloadTranscript(of: current.id, from: summary(of: session)) }
         changingPreview { unseenOutsideSessionID = session.id }
         onReplyEnded?() // A tap on the trackpad; cleared at once if the notch is open.
         let id = session.id
@@ -250,14 +276,15 @@ final class ChatController {
 
     /// NOTCHY's own work first, then sessions running elsewhere, then replies not yet seen.
     var closedPreview: ClosedPreview? {
-        if let turn = previewTurn, turn.phase.isActive {
-            return ClosedPreview(turn: turn, agent: agent, stepStarted: nil, isOutside: false)
+        if let conversation = busyConversation, let turn = conversation.turns.last, turn.phase.isActive {
+            return ClosedPreview(turn: turn, agent: detectedAgent(id: conversation.agentID), stepStarted: nil, isOutside: false)
         }
         if let session = live.working.first {
             return outsidePreview(session)
         }
-        if hasUnseenReply, let turn = previewTurn {
-            return ClosedPreview(turn: turn, agent: agent, stepStarted: nil, isOutside: false)
+        if let id = unseenReplyID, let conversation = conversations.first(where: { $0.id == id }),
+           let turn = conversation.turns.last {
+            return ClosedPreview(turn: turn, agent: detectedAgent(id: conversation.agentID), stepStarted: nil, isOutside: false)
         }
         if let id = unseenOutsideSessionID, let session = live.session(id: id) {
             return outsidePreview(session)
@@ -279,10 +306,13 @@ final class ChatController {
     /// else the most active (running now, or used most recently).
     var agent: DetectedAgent? {
         let available = store.chatCapable
-        if let current, let agent = available.first(where: { $0.id == current.agentID }) { return agent }
+        if let id = currentAgentID, let agent = available.first(where: { $0.id == id }) { return agent }
         if let picked = pickedAgentID, let agent = available.first(where: { $0.id == picked }) { return agent }
         return store.mostActiveAgent
     }
+
+    /// Whether the Mac has been searched for agents yet: until then, none found means nothing.
+    var hasLookedForAgents: Bool { store.hasScanned }
 
     /// Agents the switcher offers, most active first.
     var availableAgents: [DetectedAgent] { store.chatCapable }
@@ -298,6 +328,7 @@ final class ChatController {
     /// Switches the notch to `agent` (or back to following activity when `nil`).
     func switchAgent(to agent: DetectedAgent?) {
         pickedAgentID = agent?.id
+        declineSessionsElsewhere()
         // One that's working keeps going on its own; it stays listed under "Running now".
         if let current, current.agentID != (agent ?? store.mostActiveAgent)?.id {
             newConversation()
@@ -309,10 +340,13 @@ final class ChatController {
     func openSession(_ session: AgentSessionSummary, pickingAgent: Bool = true) {
         guard let agent = store.chatCapable.first(where: { $0.id == session.agentID }) else { return }
         if pickingAgent { pickedAgentID = agent.id }
-        stashDraft()
+        declinedTargets.remove(session.id)
+        leaveConversation()
         defer { restoreDraft() }
         if let existing = conversations.first(where: { $0.agentSessionID == session.id }) {
             currentID = existing.id
+            // It may have gone on elsewhere since it was opened here.
+            if session.updated > existing.updated.addingTimeInterval(5) { reloadTranscript(of: existing.id, from: session) }
             return
         }
         let folder = session.workingDirectory.map { URL(fileURLWithPath: $0, isDirectory: true) }
@@ -320,13 +354,25 @@ final class ChatController {
         var conversation = Conversation(agentID: agent.id, agentName: agent.definition.name, workingDirectory: folder)
         conversation.agentSessionID = session.id
         conversation.updated = session.updated
+        conversation.savedTitle = session.title.isEmpty ? nil : session.title
         conversations.insert(conversation, at: 0)
         currentID = conversation.id
-        let id = conversation.id
+        reloadTranscript(of: conversation.id, from: session)
+    }
+
+    /// Reads a conversation's messages from its agent's log, unless Perch is running a turn in it.
+    private func reloadTranscript(of id: UUID, from session: AgentSessionSummary) {
+        let known = conversations.first { $0.id == id }?.turns.last?.id
         Task {
+            // The name it's listed under: the end of a long session's log doesn't always repeat it.
+            if let title = await library.title(of: session), let index = index(of: id) {
+                conversations[index].savedTitle = title
+            }
             let turns = await library.transcript(of: session)
-            guard let index = index(of: id), conversations[index].turns.isEmpty else { return }
+            guard !turns.isEmpty, let index = index(of: id), !runtime.isRunning(id),
+                  conversations[index].turns.last?.id == known else { return } // Nothing sent meanwhile.
             conversations[index].turns = turns
+            conversations[index].updated = max(conversations[index].updated, session.updated)
         }
     }
 
@@ -347,22 +393,16 @@ final class ChatController {
     /// Whether the closed notch should widen to show what the agent is doing.
     var showsPreview: Bool { closedPreview != nil }
 
-    /// The turn the closed notch shows: one waiting for approval in any conversation first, then
-    /// the current conversation's if it's working, then any other conversation that is.
-    var previewTurn: AgentTurn? {
+    /// The conversation the closed notch shows at work: one waiting for approval first, then the one
+    /// on screen if it's working, then any other that is.
+    private var busyConversation: Conversation? {
         if let request = runtime.approvals.pending.first, let id = UUID(uuidString: request.sessionKey),
-           let turn = conversations.first(where: { $0.id == id })?.turns.last {
-            return turn
+           let waiting = conversations.first(where: { $0.id == id }) {
+            return waiting
         }
-        if let turn = latestTurn, turn.phase.isActive { return turn }
-        if let running = conversations.first(where: { runtime.isRunning($0.id) }), let turn = running.turns.last {
-            return turn
-        }
-        return latestTurn
+        if let current, isRunning { return current }
+        return conversations.first { runtime.isRunning($0.id) }
     }
-
-    /// How many conversations have a turn running.
-    var runningCount: Int { runtime.running.count }
 
     // MARK: - Model
 
@@ -463,7 +503,7 @@ final class ChatController {
         // Show it stopped at once; the session's own `.cancelled` then finds the turn already ended.
         if let turnIndex = conversations[index].turns.indices.last, conversations[index].turns[turnIndex].phase.isActive {
             conversations[index].turns[turnIndex].stop()
-            replyEnded()
+            replyEnded(in: id)
         }
     }
 
@@ -489,7 +529,7 @@ final class ChatController {
     /// Shows the conversation an approval belongs to.
     func showConversation(for request: ApprovalRequest) {
         guard let id = UUID(uuidString: request.sessionKey), index(of: id) != nil, id != currentID else { return }
-        stashDraft()
+        leaveConversation()
         currentID = id
         restoreDraft()
     }
@@ -501,18 +541,24 @@ final class ChatController {
 
     /// Starts a new chat. Whatever was typed in the conversation being left stays with it.
     func newConversation() {
+        declineSessionsElsewhere()
         guard currentID != nil else { return }
-        // Choosing a new chat while a session runs elsewhere means: not that one.
-        if let live = currentOutsideSession { declinedTarget = live.id }
-        if voice.isListening { voice.stop() }
-        stashDraft()
+        leaveConversation()
         currentID = nil
         restoreDraft()
     }
 
+    /// Before another conversation comes on screen: what was typed, or said so far, stays with the
+    /// one being left. A voice command under way ends unsent, so it can't go to the wrong chat.
+    private func leaveConversation() {
+        voice.cancel()
+        voice.onTranscript = nil
+        stashDraft()
+    }
+
     func open(_ conversation: Conversation) {
         guard conversation.id != currentID else { return }
-        stashDraft()
+        leaveConversation()
         currentID = conversation.id
         restoreDraft()
     }
@@ -549,10 +595,15 @@ final class ChatController {
 
     func notchDidOpen() {
         changingPreview {
-            hasUnseenReply = false
+            unseenReplyID = nil
             unseenOutsideSessionID = nil
         }
         if let session = live.working.first { targetIfIdle(session) }
+        sideDockDidOpen()
+    }
+
+    /// The side dock shows which agents are running and their models: read them again.
+    func sideDockDidOpen() {
         modelMenus = [:]
         store.refreshForNotch()
     }
@@ -710,7 +761,9 @@ final class ChatController {
         if panel.runModal() == .OK { attach(panel.urls) }
     }
 
-    func chooseProjectFolder() {
+    /// Returns whether a folder was chosen.
+    @discardableResult
+    func chooseProjectFolder() -> Bool {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
@@ -721,7 +774,9 @@ final class ChatController {
         isShowingPicker = true
         defer { isShowingPicker = false }
         NSApp.activate()
-        if panel.runModal() == .OK, let url = panel.url { setProjectFolder(url) }
+        guard panel.runModal() == .OK, let url = panel.url else { return false }
+        setProjectFolder(url)
+        return true
     }
 
     func setProjectFolder(_ url: URL) {
@@ -732,7 +787,7 @@ final class ChatController {
         defaults.set(url.path, forKey: Self.folderKey)
         defaults.set(recentFolders.map(\.path), forKey: Self.recentFoldersKey)
         // The agent's working folder is part of a conversation; a new folder means a new one.
-        if current != nil { newConversation() }
+        newConversation()
     }
 
     // MARK: - Running
@@ -783,23 +838,27 @@ final class ChatController {
                 startedHere.insert(id)
             }
             conversations[index].agentSessionID = id
-            if conversationID == currentID { rememberCurrentSession() }
+            if conversationID == currentID {
+                noteCurrentIdentity()
+                rememberCurrentSession()
+            }
         }
         let wasActive = conversations[index].turns[turnIndex].phase.isActive
         conversations[index].turns[turnIndex].apply(event)
         if wasActive, !conversations[index].turns[turnIndex].phase.isActive {
-            replyEnded()
+            conversations[index].updated = .now
+            replyEnded(in: conversationID)
         }
     }
 
     /// Tells the closed notch there's something to see.
-    private func replyEnded() {
-        changingPreview { hasUnseenReply = true }
+    private func replyEnded(in id: UUID) {
+        changingPreview { unseenReplyID = id }
         // "Done" shows in the closed notch for a moment, then the notch settles back.
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(Self.doneShowsFor))
-            guard let self, self.hasUnseenReply else { return }
-            self.changingPreview { self.hasUnseenReply = false }
+            guard let self, self.unseenReplyID == id else { return }
+            self.changingPreview { self.unseenReplyID = nil }
         }
         onReplyEnded?()
     }
