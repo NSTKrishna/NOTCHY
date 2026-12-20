@@ -1,0 +1,42 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  @font-face { font-family: "Inter"; src: local("Inter"), local("SF Pro Text"), local("Helvetica Neue"); }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1512px; height: 982px; overflow: hidden; background: #0a0a0a; font-family: -apple-system, "Inter", "Helvetica Neue", sans-serif; color: #f5f5f7; -webkit-font-smoothing: antialiased; }
+  .wall { position: absolute; inset: 0; background: radial-gradient(1200px 700px at 50% 38%, #1b1b1d 0%, #0d0d0e 60%, #070707 100%); }
+  .menubar { position: absolute; left: 0; top: 0; width: 1512px; height: 32px; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; font-size: 13px; color: #d9d9de; background: rgba(10,10,10,.55); }
+  .menubar .l, .menubar .r { display: flex; gap: 20px; align-items: center; }
+  .menubar b { font-weight: 600; color: #f5f5f7; }
+  .win { position: absolute; left: 86px; top: 64px; width: 1340px; height: 880px; border-radius: 12px; background: #131314; border: 1px solid #2a2a2c; box-shadow: 0 30px 80px rgba(0,0,0,.6); overflow: hidden; }
+  .title { height: 38px; display: flex; align-items: center; padding: 0 14px; border-bottom: 1px solid #222224; color: #86868b; font-size: 12.5px; }
+  .dots { display: flex; gap: 8px; margin-right: 18px; } .dots i { width: 12px; height: 12px; border-radius: 50%; background: #3a3a3d; }
+  .title span { flex: 1; text-align: center; margin-right: 70px; }
+  .side { position: absolute; left: 0; top: 38px; bottom: 0; width: 232px; border-right: 1px solid #222224; padding: 14px 0; font-size: 12.5px; color: #a1a1a6; }
+  .side h6 { font-size: 10.5px; letter-spacing: .08em; color: #6e6e73; font-weight: 600; padding: 0 16px 8px; }
+  .side p { padding: 4.5px 16px; } .side p.d { padding-left: 30px; } .side p.on { background: #1d1d1f; color: #f5f5f7; }
+  .tabs { position: absolute; left: 232px; right: 0; top: 38px; height: 36px; display: flex; border-bottom: 1px solid #222224; font-size: 12.5px; color: #86868b; }
+  .tabs div { padding: 0 18px; display: flex; align-items: center; border-right: 1px solid #222224; } .tabs .on { color: #f5f5f7; background: #18181a; }
+  .code { position: absolute; left: 232px; right: 0; top: 74px; bottom: 236px; padding: 16px 0; font-family: "JetBrains Mono", "SF Mono", Menlo, monospace; font-size: 13px; line-height: 21px; color: #c7c7cc; white-space: pre; }
+  .code div { padding-left: 64px; position: relative; } .code div::before { content: attr(n); position: absolute; left: 0; width: 44px; text-align: right; color: #48484a; }
+  .k { color: #b39ddb; } .f { color: #8fb8de; } .s { color: #a8c69f; } .c { color: #5f5f64; } .n { color: #d4a373; }
+  .mod { background: rgba(217,119,87,.10); box-shadow: inset 2px 0 0 #d97757; }
+  .term { position: absolute; left: 232px; right: 0; bottom: 0; height: 236px; border-top: 1px solid #222224; padding: 12px 20px; font-family: "JetBrains Mono", "SF Mono", Menlo, monospace; font-size: 12.5px; line-height: 20px; color: #a1a1a6; white-space: pre; }
+  .term h6 { font-family: -apple-system, sans-serif; font-size: 10.5px; letter-spacing: .08em; color: #6e6e73; font-weight: 600; margin-bottom: 8px; }
+  .bad { color: #e0736b; } .ok { color: #7fbf8e; }
+</style></head>
+<body>
+<div class="wall"></div>
+<div class="menubar"><div class="l"><b>Code</b><span>File</span><span>Edit</span><span>Selection</span><span>View</span><span>Go</span><span>Run</span><span>Terminal</span></div><div class="r"><span>Sun 20 Dec</span><span>9:41</span></div></div>
+<div class="win">
+  <div class="title"><div class="dots"><i></i><i></i><i></i></div><span>rateLimiter.js — orbit-api</span></div>
+  <div class="side"><h6>ORBIT-API</h6><p>src</p><p class="d on">rateLimiter.js</p><p class="d">session.js</p><p>test</p><p class="d">rateLimiter.test.js</p><p class="d">session.test.js</p><p>package.json</p><p>README.md</p></div>
+  <div class="tabs"><div class="on">rateLimiter.js</div><div>session.js</div><div>rateLimiter.test.js</div></div>
+  <div class="code"><div n="1"><span class="c">// Sliding-window rate limiter: at most `limit` requests per `windowMs` for each key.</span></div><div n="2"><span class="k">export class</span> <span class="f">RateLimiter</span> {</div><div n="3">  <span class="f">constructor</span>({ limit, windowMs, now = () =&gt; Date.<span class="f">now</span>() }) {</div><div n="4">    <span class="k">this</span>.limit = limit;</div><div n="5">    <span class="k">this</span>.windowMs = windowMs;</div><div n="6">    <span class="k">this</span>.now = now;</div><div n="7">    <span class="k">this</span>.hits = <span class="k">new</span> <span class="f">Map</span>();</div><div n="8">  }</div><div n="9"> </div><div n="10">  <span class="f">allow</span>(key) {</div><div n="11">    <span class="k">const</span> time = <span class="k">this</span>.<span class="f">now</span>();</div><div n="12">    <span class="k">const</span> recent = (<span class="k">this</span>.hits.<span class="f">get</span>(key) ?? []).<span class="f">filter</span>((at) =&gt; time - at &lt; <span class="k">this</span>.windowMs);</div><div n="13" class="mod">    <span class="k">if</span> (recent.length &gt; <span class="k">this</span>.limit) {</div><div n="14">      <span class="k">this</span>.hits.<span class="f">set</span>(key, recent);</div><div n="15">      <span class="k">return</span> <span class="n">false</span>;</div><div n="16">    }</div><div n="17">    recent.<span class="f">push</span>(time);</div><div n="18">    <span class="k">this</span>.hits.<span class="f">set</span>(key, recent);</div><div n="19">    <span class="k">return</span> <span class="n">true</span>;</div><div n="20">  }</div><div n="21"> </div><div n="22">  <span class="f">remaining</span>(key) {</div><div n="23">    <span class="k">const</span> time = <span class="k">this</span>.<span class="f">now</span>();</div><div n="24">    <span class="k">const</span> recent = (<span class="k">this</span>.hits.<span class="f">get</span>(key) ?? []).<span class="f">filter</span>((at) =&gt; time - at &lt; <span class="k">this</span>.windowMs);</div><div n="25">    <span class="k">return</span> Math.<span class="f">max</span>(<span class="n">0</span>, <span class="k">this</span>.limit - recent.length);</div><div n="26">  }</div><div n="27">}</div></div>
+  <div class="term"><h6>TERMINAL</h6>$ npm test
+<span class="bad">✖ allows up to the limit, then blocks</span>
+<span class="bad">✖ a session expires exactly at its deadline</span>
+<span class="ok">✔ 4 passing</span>   <span class="bad">✖ 2 failing</span>
+$ ▍</div>
+</div>
+</body></html>
