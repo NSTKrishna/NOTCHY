@@ -1,20 +1,105 @@
-# Perch
+<div align="center">
 
-<img src="Resources/Perch.png" width="128" alt="Perch: an orb perched under the notch">
+<img src="Resources/Perch.png" width="140" alt="Perch: an orb perched under the notch">
 
-*Formerly NOTCHY.* Your coding agents, perched in the MacBook notch: chat with Claude Code or Codex, approve what they do, and follow every session on your Mac, without leaving the app you are in.
+# perch.
 
-The MacBook notch as a launcher. Hover over the notch and it opens. The goal is to start and
-switch between Claude Code and Codex sessions from there, without opening either app.
+### Your AI agents live in the notch now.
 
-**Status:**
-- Hover the notch and it opens into a chat with the coding agent **you're using**: one with a
-  session running now (in a terminal or an editor), otherwise the one you used last. If several
-  are available, click the agent's name to switch. Type, press Return, and the answer streams in.
-- Supported now: Claude Code and Codex, through their own command-line tools. No API keys
-  are needed: each agent uses its own sign-in.
+**Hover. Ask. Get back to work.**<br>
+Claude Code and Codex, one flick of the pointer away, in the one part of your Mac that was doing absolutely nothing.
 
-## The notch
+![macOS 26+](https://img.shields.io/badge/macOS-26%2B-000000?style=for-the-badge&logo=apple&logoColor=white)
+![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?style=for-the-badge&logo=swift&logoColor=white)
+![No Xcode needed](https://img.shields.io/badge/Xcode-not%20needed-1575F9?style=for-the-badge)
+![API keys: zero](https://img.shields.io/badge/API%20keys-zero-2ea44f?style=for-the-badge)
+![Network requests: zero](https://img.shields.io/badge/network%20requests-zero-2ea44f?style=for-the-badge)
+![MIT](https://img.shields.io/badge/license-MIT-f5f5f7?style=for-the-badge)
+
+<img src="docs/media/perch-notch.gif" width="760" alt="The notch opens into a chat; a prompt is typed and the agent starts working">
+
+<sub>Real footage of the real app. <i>Formerly NOTCHY.</i></sub>
+
+</div>
+
+```
+            ╭──────────────────────────────────────────╮
+  ━━━━━━━━━━┥  ▟▙  Review my changes      ◐ Thinking   ┝━━━━━━━━━━
+            │  ┌────────────────────────────────────┐  │
+            │  │ Ask anything…            ⚡  🎙  ＋  ↑ │  │
+            │  └────────────────────────────────────┘  │
+            ╰──────────────────────────────────────────╯
+        that black rectangle you paid for? it has a job now.
+```
+
+## The problem
+
+More agents. More windows. More alt-tabbing to check whether the thing you asked for twenty minutes ago is done, stuck, or politely waiting for you to say "yes, you may run `npm test`".
+
+## The fix
+
+Perch turns the notch into the front desk for every coding agent on your Mac.
+
+| | |
+| --- | --- |
+| 🖱️ **Hover to open** | Touch the notch and it springs open into a chat. Leave and it snaps shut. No window, no Dock icon, no ceremony. |
+| 💬 **Talk to the agent you're already using** | It follows whichever agent has a session running, or the one you used last. Type, press Return, watch the answer stream in. |
+| 🔭 **Sees sessions started anywhere** | Kicked off Claude Code in a terminal? Codex in VS Code? They show up in the notch, live, step by step. |
+| ➡️ **Continue Here** | One click and that terminal session is now a chat in your notch. |
+| ✋ **You stay in charge** | When an agent wants to write a file or run a command, a card asks first: Allow, Deny, or ⌘↩. Silence for five minutes means no. |
+| 🗂️ **A side dock for everything else** | Every working session, every past chat, every project folder, the model and the effort, tucked into a tab on the right edge. |
+| 🎙️ **Voice** | Press ⌃⌥V in any app, say it, stop talking, it's sent. Recognised on this Mac. |
+| 📎 **Drop anything on it** | Files, screenshots, a picture dragged out of a browser. The notch opens to catch them. |
+| 🐾 **Pets** | Each agent shows up as its own pet, busy when it works, asking when it needs you, pleased when it's done. |
+| 🔒 **Stays on your Mac** | No API keys: each agent uses its own sign-in. Perch makes no network requests, and only reads the logs the agents already keep. |
+
+## Get it running
+
+Needs macOS 26+ and Swift 6.2. The Command Line Tools are enough.
+
+```sh
+git clone https://github.com/NSTKrishna/NOTCHY.git && cd NOTCHY
+scripts/bundle.sh --open     # build .build/Perch.app, quit any running copy, launch it
+```
+
+Then move your pointer to the top of the screen. That's the whole tutorial.
+
+```sh
+scripts/test.sh              # unit tests
+scripts/make-dmg.sh          # release build packed as ~/Desktop/Perch-<version>.dmg
+```
+
+Perch has no Dock icon and no menu. Open the notch and click ⚙ for Settings, or ⏻ to quit. On a Mac without a notch, or with the lid closed, Perch draws its own notch at the top centre of the main display.
+
+## Keys worth knowing
+
+| Press | And |
+| --- | --- |
+| **⌃⌥V** | Talk to the notch from any app; press again to send at once |
+| **⌘↩** | Allow what the agent is asking for |
+| **⌥A** / **⌥B** | Open the side dock on Chats / Folders |
+| **⌘V** | Paste files or a copied screenshot as attachments |
+| **Esc** | Put the notch away |
+| **Two-finger swipe down** on the closed notch | Stretch it like rubber until it pops open |
+
+## Who's invited
+
+**Chat works today with Claude Code and Codex**, through their own command-line tools.
+
+Perch also *detects* Gemini CLI, Cursor, Antigravity, OpenCode, GitHub Copilot CLI, Windsurf, Amp, Qwen Code, Factory Droid, Aider and Goose, so it knows what's installed and running. Talking to those isn't built yet.
+
+## The launch film
+
+There's a 60-second launch film, cut from screen recordings of the app itself and built entirely in code. Source, storyboard and QA report are in [videos/perch-launch](videos/perch-launch/).
+
+---
+
+## The full manual
+
+Everything above, in the detail you'd expect from people who animate a notch for fun.
+
+<details>
+<summary><b>The notch, state by state</b></summary>
 
 | State | What it shows |
 | --- | --- |
@@ -25,7 +110,9 @@ switch between Claude Code and Codex sessions from there, without opening either
 | Answering | Your message, then what the agent says and does in the order it happens: each file read, command run and edit (`+12 −3`, click for the diff or the whole command). Once it's done, the work folds into "Worked through 6 steps", leaving the answer, the files it changed, Copy and Regenerate. A session running in another app shows the same, live. |
 | Closed while working | The agent's pet, busy at it, on one side of the camera, a loader and one word on the other ("Thinking", "Running", "Needs you"), then "Done" for a moment. |
 
-## The side dock
+</details>
+<details>
+<summary><b>The side dock</b></summary>
 
 A small black tab in the middle of the screen's right edge, with the pet of the agent you're using, at work while the agent is. Rest the pointer on it, click it, or drag it out to the left. It holds everything that isn't the chat:
 
@@ -35,7 +122,10 @@ A small black tab in the middle of the screen's right edge, with the pet of the 
 
 Choosing a chat, or starting one, puts the dock away and opens the notch on it, ready to type.
 
-Details:
+</details>
+<details>
+<summary><b>Every feature, in detail</b></summary>
+
 - Click the input to type. While you type, the notch stays open. Click elsewhere or press Esc to put it away. Switching to another app or desktop closes it too.
 - **Model ⌄** picks the model and effort, applied from the next message. Claude Code offers its family aliases (Fable, Opus, Sonnet, Haiku). Codex lists the models in its own `models_cache.json`, and its default comes from `config.toml`.
 - **Replies** are set for reading code: headings, lists, quotes and tables; code blocks with their language, syntax colours and Copy (long ones show their first lines); diffs in red and green. A link to a file, or the arrow beside a changed one, opens it in VS Code, or shows it in the Finder without it.
@@ -65,7 +155,9 @@ Details:
   - Details: [docs/RUNTIME.md](docs/RUNTIME.md).
 - **Several conversations can run at once.** The side dock lists them under "Working now".
 
-## Settings
+</details>
+<details>
+<summary><b>Settings</b></summary>
 
 Open from the gear in the side dock, or the menu bar icon. One short panel:
 
@@ -77,7 +169,9 @@ Open from the gear in the side dock, or the menu bar icon. One short panel:
 
 Preferences are saved in the `dev.notchy.Notchy` defaults the moment they change, and the notch picks them up live. Trackpad taps need a Force Touch trackpad.
 
-## Coding agents
+</details>
+<details>
+<summary><b>Coding agents: what Perch looks at, and what it never touches</b></summary>
 
 Perch looks for Claude Code, Codex, Gemini CLI, Cursor, Antigravity, OpenCode, GitHub Copilot
 CLI, Windsurf, Amp, Qwen Code, Factory Droid, Aider and Goose. Each one is an entry in
@@ -104,22 +198,9 @@ How it finds things:
   through `node` or a wrapper counts once. A binary inside the agent's own app counts as the
   app. A CLI bundled in an editor extension is labelled with that editor ("1 session in VS Code").
 
-Requires macOS 26+ and Swift 6.2. The Command Line Tools are enough; Xcode is not needed.
-
-## Run
-
-```sh
-scripts/bundle.sh --open     # build .build/Perch.app, quit any running copy, launch it
-scripts/test.sh              # unit tests
-scripts/make-dmg.sh          # release build packed as ~/Desktop/Perch-<version>.dmg
-```
-
-Perch has no Dock icon and no menu. Open the notch and click ⚙ for Settings, or ⏻ to quit.
-
-On a Mac without a notch, or with the lid closed, Perch draws its own notch at the top centre
-of the main display.
-
-## How it works
+</details>
+<details>
+<summary><b>How it works: the code map, development aids, building without Xcode</b></summary>
 
 | Path | What |
 | --- | --- |
@@ -164,3 +245,15 @@ Starting with the macOS 27 SDK, SwiftUI's `@State` (and `#Preview`) are macros, 
 plugin ships only with Xcode. Use `@StateObject` with an `ObservableObject`, or keep state in an
 `@Observable` model owned outside the view. `scripts/test.sh` adds the Swift Testing macro
 plugin path that the Command Line Tools leave out.
+
+</details>
+
+## License
+
+[MIT](LICENSE).
+
+<div align="center">
+<br>
+<b>perch.</b><br>
+<sub>Your AI agents. Always within reach.</sub>
+</div>
