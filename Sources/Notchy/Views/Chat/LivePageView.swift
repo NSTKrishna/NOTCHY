@@ -195,23 +195,16 @@ private struct LiveSessionDetail: View {
                     .padding(.leading, 36)
             }
 
-            if !session.turn.steps.isEmpty {
-                VStack(alignment: .leading, spacing: 5) {
-                    let steps = session.turn.steps.suffix(14)
-                    if session.turn.steps.count > steps.count {
-                        Text("\(session.turn.steps.count - steps.count) earlier steps")
-                            .font(.system(size: 11))
-                            .foregroundStyle(theme.tertiaryText)
-                    }
-                    ForEach(Array(steps)) { StepRow(step: $0) }
+            let parts = session.turn.parts
+            ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
+                switch part {
+                case let .text(text): MarkdownText(markdown: text, isStreaming: false)
+                case let .steps(steps): StepList(steps: steps)
+                case let .work(segments): WorkSummary(segments: segments)
                 }
-                .environment(\.notchTheme, sessionTheme)
             }
-
-            if !session.turn.text.isEmpty {
-                MarkdownText(markdown: session.turn.text, isStreaming: false)
-                    .environment(\.notchTheme, sessionTheme)
-            } else if session.isWorking, session.turn.currentStep == nil {
+            .environment(\.notchTheme, sessionTheme)
+            if session.isWorking, session.turn.currentStep == nil {
                 ThinkingLine(text: "Thinking…")
                     .environment(\.notchTheme, sessionTheme)
             }
@@ -219,6 +212,7 @@ private struct LiveSessionDetail: View {
             actions
         }
         .padding(.horizontal, 4)
+        .environment(\.openURL, FileOpener.links(in: session.workingDirectory))
     }
 
     private func header(theme sessionTheme: NotchTheme) -> some View {

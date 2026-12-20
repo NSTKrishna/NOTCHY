@@ -1,7 +1,7 @@
 import Foundation
 
 /// The block structure of a markdown reply, enough to render an agent's answer: paragraphs,
-/// headings, list items, quotes and fenced code. Inline styling (bold, `code`, links) is left in
+/// headings, list items, quotes, tables and fenced code. Inline styling (bold, `code`, links) is left in
 /// the text for the renderer.
 ///
 /// It copes with text that is still streaming in: an unclosed code fence becomes a code block
@@ -13,7 +13,20 @@ public enum MarkdownBlock: Equatable, Sendable {
     case listItem(marker: String, text: String, indent: Int)
     case quote(String)
     case code(language: String?, code: String, isClosed: Bool)
+    case table(Table)
     case rule
+
+    public struct Table: Equatable, Sendable {
+        public enum Alignment: Equatable, Sendable { case leading, center, trailing }
+        /// One per column; every row has exactly as many cells.
+        public let alignments: [Alignment]
+        public let header: [String]
+        public let rows: [[String]]
+
+        public init(alignments: [Alignment], header: [String], rows: [[String]]) {
+            (self.alignments, self.header, self.rows) = (alignments, header, rows)
+        }
+    }
 
     public static func parse(_ markdown: String) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []
@@ -33,23 +46,42 @@ public enum MarkdownBlock: Equatable, Sendable {
 
             if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
                 flushParagraph()
-                let fence = String(trimmed.prefix(3))
-                let language = trimmed.dropFirst(3).trimmingCharacters(in: .whitespaces)
+                // A longer fence can hold shorter ones, and code under a list item is set in with it.
+                let mark = trimmed.first!, length = trimmed.prefix { $0 == mark }.count
+                let language = trimmed.dropFirst(length).trimmingCharacters(in: .whitespaces)
+                let inset = line.prefix { $0 == " " }.count
                 var code: [String] = []
                 var closed = false
                 index += 1
                 while index < lines.count {
-                    if lines[index].trimmingCharacters(in: .whitespaces).hasPrefix(fence) {
+                    let candidate = lines[index].trimmingCharacters(in: .whitespaces)
+                    if candidate.count >= length, candidate.allSatisfy({ $0 == mark }) {
                         closed = true
                         break
                     }
-                    code.append(lines[index])
+                    code.append(String(lines[index].dropFirst(min(inset, lines[index].prefix { $0 == " " }.count))))
                     index += 1
                 }
                 blocks.append(.code(language: language.isEmpty ? nil : language,
                                     code: code.joined(separator: "\n"), isClosed: closed))
                 index += 1
                 continue
+            }
+
+            if index + 1 < lines.count, trimmed.contains("|"), let alignments = tableAlignments(lines[index + 1]) {
+                let header = cells(trimmed)
+                if header.count == alignments.count {
+                    flushParagraph()
+                    var rows: [[String]] = []
+                    index += 2
+                    while index < lines.count, lines[index].contains("|"), !lines[index].trimmingCharacters(in: .whitespaces).isEmpty {
+                        let row = cells(lines[index].trimmingCharacters(in: .whitespaces)).prefix(header.count)
+                        rows.append(row + Array(repeating: "", count: header.count - row.count))
+                        index += 1
+                    }
+                    blocks.append(.table(Table(alignments: alignments, header: header, rows: rows)))
+                    continue
+                }
             }
 
             if trimmed.isEmpty {
@@ -82,6 +114,43 @@ public enum MarkdownBlock: Equatable, Sendable {
         }
         flushParagraph()
         return blocks
+    }
+
+    /// The line under a table's header, `| --- | :-: |`, or `nil` if it isn't one.
+    private static func tableAlignments(_ line: String) -> [Table.Alignment]? {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.contains("-"), trimmed.contains("|"), trimmed.allSatisfy({ "|-: \t".contains($0) }) else { return nil }
+        var alignments: [Table.Alignment] = []
+        for cell in cells(trimmed) {
+            guard cell.contains("-"), !cell.contains(" ") else { return nil }
+            alignments.append(!cell.hasSuffix(":") ? .leading : cell.hasPrefix(":") ? .center : .trailing)
+        }
+        return alignments
+    }
+
+    /// A row's cells. A pipe inside `code`, or written `\|`, belongs to its cell.
+    private static func cells(_ line: String) -> [String] {
+        var cells: [String] = [], cell = "", inCode = false, escaped = false
+        for character in line {
+            if escaped {
+                if character != "|" { cell.append("\\") }
+                cell.append(character)
+                escaped = false
+            } else if character == "\\" {
+                escaped = true
+            } else if character == "|", !inCode {
+                cells.append(cell)
+                cell = ""
+            } else {
+                if character == "`" { inCode.toggle() }
+                cell.append(character)
+            }
+        }
+        if escaped { cell.append("\\") }
+        cells.append(cell)
+        if line.hasPrefix("|") { cells.removeFirst() }
+        if line.hasSuffix("|"), cells.last?.isEmpty == true { cells.removeLast() }
+        return cells.map { $0.trimmingCharacters(in: .whitespaces) }
     }
 
     private static func headingLevel(_ line: String) -> Int? {

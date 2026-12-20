@@ -51,7 +51,7 @@ struct NotchTheme: Equatable, Sendable {
         proseDesign: .default,
         activity: [hex(0xFFC18F), hex(0xFF99A8), hex(0xC299FF), hex(0x82FF9E), hex(0xFFEB85)])
 
-    /// Claude: terracotta accent, warm surfaces, cream text, replies in a serif.
+    /// Claude: terracotta accent, warm surfaces, cream text.
     static let claude: NotchTheme = {
         let cream = Color(red: 0.965, green: 0.945, blue: 0.91)
         return NotchTheme(
@@ -59,7 +59,7 @@ struct NotchTheme: Equatable, Sendable {
             surface: Color(red: 0.135, green: 0.118, blue: 0.104), raised: Color(red: 0.19, green: 0.165, blue: 0.145),
             hairline: cream.opacity(0.08),
             primaryText: cream, secondaryText: cream.opacity(0.7), tertiaryText: cream.opacity(0.54),
-            proseDesign: .serif,
+            proseDesign: .default,
             // Peach, terracotta, clay, amber, sand.
             activity: [hex(0xF4B48E), hex(0xD97757), hex(0xC9826B), hex(0xE9A25F), hex(0xEFCB93)])
     }()

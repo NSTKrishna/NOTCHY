@@ -39,7 +39,7 @@ final class NotchViewModel {
     enum Layout {
         static let minimumOpenWidth: CGFloat = 620
         static let inputHeight: CGFloat = 46
-        static let maximumTranscriptHeight: CGFloat = 360
+        static let maximumTranscriptHeight: CGFloat = 460
         static let horizontalPadding: CGFloat = 14
         /// Space under the input, matching the side padding plus a little for the notch's rounded
         /// bottom corners, so the bar sits evenly inside the shape.
