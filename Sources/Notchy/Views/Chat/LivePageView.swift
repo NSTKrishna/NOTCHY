@@ -4,57 +4,44 @@ import NotchyCore
 
 // MARK: - Page
 
-/// The dock's Live page: every session working now, in Perch and anywhere else on this Mac, then
-/// ones that just finished. Choosing one follows it step by step.
-struct LivePageView: View {
+/// One session working now, followed step by step.
+struct LiveSessionPage: View {
     @Environment(\.notchTheme) private var theme
     let model: SideDockModel
-
-    private var chat: ChatController { model.chat }
+    let id: String
 
     var body: some View {
-        if case let .liveSession(id) = model.page {
-            VStack(alignment: .leading, spacing: 6) {
-                backRow
-                page {
-                    if let session = chat.live.session(id: id) {
+        VStack(alignment: .leading, spacing: 6) {
+            backRow
+            ScrollView(.vertical, showsIndicators: false) {
+                Group {
+                    if let session = model.chat.live.session(id: id) {
                         LiveSessionDetail(model: model, session: session)
                     } else {
-                        LiveEmptyMessage(title: "That session is no longer active",
-                                         detail: "Finished sessions stay here for ten minutes. Past ones are in Chats.")
+                        Text("This session has finished. You'll find it in Chats.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(theme.secondaryText)
+                            .frame(maxWidth: .infinity, minHeight: 56)
                     }
                 }
-                // Following one session, the newest step stays in view as more arrive; a short one
-                // still starts at the top.
-                .defaultScrollAnchor(.bottom)
-                .defaultScrollAnchor(.top, for: .alignment)
+                .padding(.bottom, PageFade.height)
             }
-        } else {
-            page {
-                // Sessions joining or leaving the list slide in and out.
-                LiveList(model: model)
-                    .animation(.spring(response: 0.36, dampingFraction: 0.86), value: chat.live.sessions.map(\.id))
-            }
+            .frame(maxHeight: .infinity)
+            .mask(PageFade())
+            // The newest step stays in view as more arrive; a short session still starts at the top.
+            .defaultScrollAnchor(.bottom)
+            .defaultScrollAnchor(.top, for: .alignment)
         }
-    }
-
-    /// A list that fills the dock and fades out at its bottom edge.
-    private func page(@ViewBuilder content: () -> some View) -> some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            content().padding(.bottom, PageFade.height)
-        }
-        .frame(maxHeight: .infinity)
-        .mask(PageFade())
     }
 
     private var backRow: some View {
         Button {
-            model.show(.live)
+            model.show(.history(folder: nil))
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 10, weight: .semibold))
-                Text("All live sessions")
+                Text("Chats")
                     .font(.system(size: 11, weight: .medium))
             }
             .foregroundStyle(theme.secondaryText)
@@ -63,69 +50,51 @@ struct LivePageView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Back to all live sessions")
+        .help("Back to your chats")
     }
 }
 
-private struct LiveList: View {
-    @Environment(\.notchTheme) private var theme
+/// The sessions working this second, in Perch and anywhere else on this Mac: first in the dock's
+/// Chats, and not there at all when nothing is.
+struct WorkingNow: View {
     let model: SideDockModel
 
     private var chat: ChatController { model.chat }
 
     var body: some View {
-        let own = chat.runningConversations
-        let sessions = chat.live.sessions
+        let own = chat.runningConversations, elsewhere = chat.live.working
         VStack(alignment: .leading, spacing: 6) {
-            if !model.settings.followOutsideSessions {
-                LiveEmptyMessage(title: "Following sessions elsewhere is off",
-                                 detail: "Turn on “Follow everywhere” in Settings to see Claude Code and Codex sessions from your terminal and editors here.")
-            } else if own.isEmpty, sessions.isEmpty {
-                LiveEmptyMessage(title: "Nothing running right now",
-                                 detail: "Start Claude Code or Codex anywhere (a terminal, VS Code, their apps) and it shows up here as it works.")
+            if !own.isEmpty || !elsewhere.isEmpty {
+                SectionLabel(text: "Working now")
             }
-
-            if !own.isEmpty {
-                SectionLabel(text: "In Perch")
-                ForEach(own) { conversation in
-                    if let turn = conversation.turns.last {
-                        LiveRow(agent: chat.detectedAgent(id: conversation.agentID), agentID: conversation.agentID,
-                                title: conversation.title, turn: turn, stepStarted: nil, turnStarted: nil,
-                                project: conversation.workingDirectory.lastPathComponent, host: "Perch",
-                                lastEvent: conversation.updated, settings: model.settings) {
-                            chat.open(conversation)
-                            model.openChat()
-                        }
+            ForEach(own) { conversation in
+                if let turn = conversation.turns.last {
+                    LiveRow(agent: chat.detectedAgent(id: conversation.agentID), agentID: conversation.agentID,
+                            title: conversation.title, turn: turn, turnStarted: nil,
+                            place: conversation.workingDirectory.lastPathComponent, settings: model.settings) {
+                        chat.open(conversation)
+                        model.openChat()
                     }
+                    .transition(Self.arrival)
                 }
             }
-
-            let working = sessions.filter { $0.isLive() }
-            let finished = sessions.filter { !$0.isLive() }
-            if !working.isEmpty {
-                SectionLabel(text: "Working elsewhere")
-                ForEach(working) { row(for: $0) }
-            }
-            if !finished.isEmpty {
-                SectionLabel(text: "Recently finished")
-                ForEach(finished) { row(for: $0) }
+            ForEach(elsewhere) { session in
+                LiveRow(agent: chat.detectedAgent(id: session.agentID), agentID: session.agentID,
+                        title: session.title ?? session.turn.prompt, turn: session.turn, turnStarted: session.turnStarted,
+                        place: session.projectName ?? session.host, settings: model.settings) {
+                    model.show(.liveSession(session.id))
+                }
+                .transition(Self.arrival)
             }
         }
+        .animation(.spring(response: 0.36, dampingFraction: 0.86), value: own.map(\.id))
+        .animation(.spring(response: 0.36, dampingFraction: 0.86), value: elsewhere.map(\.id))
     }
 
-    private func row(for session: LiveSession) -> some View {
-        LiveRow(agent: chat.detectedAgent(id: session.agentID), agentID: session.agentID,
-                title: session.title ?? session.turn.prompt, turn: session.turn,
-                stepStarted: session.stepStarted, turnStarted: session.turnStarted,
-                project: session.projectName, host: session.host, lastEvent: session.lastEvent,
-                settings: model.settings) {
-            model.show(.liveSession(session.id))
-        }
-        .transition(.asymmetric(insertion: .move(edge: .top).combined(with: .opacity), removal: .opacity))
-    }
+    private static let arrival = AnyTransition.asymmetric(insertion: .move(edge: .top).combined(with: .opacity), removal: .opacity)
 }
 
-private struct SectionLabel: View {
+struct SectionLabel: View {
     @Environment(\.notchTheme) private var theme
     let text: String
 
@@ -133,126 +102,69 @@ private struct SectionLabel: View {
         Text(text)
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(theme.tertiaryText)
-            .padding(.leading, 4)
+            .padding(.leading, 10)
             .padding(.top, 4)
     }
 }
 
-/// One session: its agent, title, what it's doing this second, and where it runs.
+/// One session at work: its agent's pet, its title, what it's doing and where.
 private struct LiveRow: View {
     @Environment(\.notchTheme) private var theme
     let agent: DetectedAgent?
     let agentID: String
     let title: String
     let turn: AgentTurn
-    let stepStarted: Date?
     let turnStarted: Date?
-    let project: String?
-    let host: String?
-    let lastEvent: Date
+    let place: String?
     let settings: NotchSettings
     let action: () -> Void
     @StateObject private var hover = HoverState()
 
     var body: some View {
+        let activity = NotchActivity.from(turn)
         // Colours follow the session's own agent, whichever agent the notch is talking to.
-        let rowTheme = NotchTheme.resolve(agentID: agentID, settings: settings)
+        let color = NotchTheme.resolve(agentID: agentID, settings: settings).activityColor(activity.kind)
         Button(action: action) {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                let activity = NotchActivity.from(turn, stepStarted: stepStarted, now: context.date)
-                let color = rowTheme.activityColor(activity.kind)
-                HStack(alignment: .center, spacing: 11) {
-                    ZStack(alignment: .bottomTrailing) {
-                        if let agent { AgentPet(agent: agent, mood: PetMood(activity.kind), size: 30) } else {
-                            RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.1)).frame(width: 26, height: 26)
-                        }
-                        StatusDot(kind: activity.kind, color: color, working: turn.phase.isActive)
-                            .offset(x: 4, y: 4)
-                    }
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 8) {
-                            Text(title)
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(theme.primaryText)
-                                .lineLimit(1)
-                            Spacer(minLength: 4)
-                            Text(timeLabel(activity: activity, now: context.date))
-                                .font(.system(size: 11, weight: .medium))
-                                .monospacedDigit()
-                                .fixedSize()
-                                .foregroundStyle(turn.phase.isActive ? color : theme.tertiaryText)
-                        }
-                        HStack(spacing: 6) {
-                            Text(activity.label)
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .fixedSize()
-                                .foregroundStyle(color)
-                            Text(activity.detail + (activity.meta.map { " · \($0)" } ?? ""))
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(theme.secondaryText)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                        if let place = [project, host].compactMap({ $0 }).joined(separator: " · ").nilIfEmpty {
-                            Text(place)
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(theme.tertiaryText)
-                                .lineLimit(1)
+            HStack(spacing: 11) {
+                if let agent { AgentPet(agent: agent, mood: PetMood(activity.kind), size: 32) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(theme.primaryText)
+                        .lineLimit(1)
+                    HStack(spacing: 5) {
+                        Text(activity.label)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(color)
+                            .fixedSize()
+                        if let place {
+                            Text("in \(place)").foregroundStyle(theme.tertiaryText).truncationMode(.middle)
                         }
                     }
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(theme.tertiaryText.opacity(hover.isHovering ? 1 : 0.5))
+                    .font(.system(size: 11.5))
+                    .lineLimit(1)
                 }
-                .padding(.horizontal, 11)
-                .padding(.vertical, 9)
-                .background(RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .fill(hover.isHovering ? color.opacity(0.12) : Color.white.opacity(0.045)))
-                .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .strokeBorder(turn.phase.isActive ? color.opacity(0.28) : Color.white.opacity(0.05)))
-                .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                Spacer(minLength: 4)
+                if let turnStarted {
+                    // Only the clock ticks, not the row.
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        Text(LiveTime.elapsed(since: turnStarted, now: context.date))
+                            .font(.system(size: 11, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(theme.tertiaryText)
+                    }
+                    .fixedSize()
+                }
             }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 9)
+            .background(RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .fill(Color.white.opacity(hover.isHovering ? 0.12 : 0.07)))
+            .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
         }
         .buttonStyle(.plain)
         .onHover { hover.isHovering = $0 }
         .animation(.easeOut(duration: 0.15), value: hover.isHovering)
-    }
-
-    private func timeLabel(activity: NotchActivity, now: Date) -> String {
-        if turn.phase.isActive {
-            return turnStarted.map { LiveTime.elapsed(since: $0, now: now) } ?? "Working"
-        }
-        return LiveTime.ago(lastEvent, now: now)
-    }
-}
-
-/// The badge on a session's logo: the flickering grid while it works, a mark once it's done.
-private struct StatusDot: View {
-    let kind: NotchActivity.Kind
-    let color: Color
-    let working: Bool
-
-    var body: some View {
-        ZStack {
-            Circle().fill(Color.black).frame(width: 15, height: 15)
-            if working {
-                PixelGrid(color: color, size: 9)
-            } else {
-                Image(systemName: symbol)
-                    .font(.system(size: 7.5, weight: .heavy))
-                    .foregroundStyle(color)
-            }
-        }
-    }
-
-    private var symbol: String {
-        switch kind {
-        case .success: "checkmark"
-        case .failed: "exclamationmark"
-        case .stopped: "stop.fill"
-        case .limited: "hourglass"
-        default: "circle.fill"
-        }
     }
 }
 
@@ -328,7 +240,6 @@ private struct LiveSessionDetail: View {
                             .truncationMode(.middle)
                     }
                     HStack(spacing: 6) {
-                        if session.isLive(at: context.date) { PixelGrid(color: color, size: 10) }
                         Text(activity.label)
                             .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(color)
@@ -432,44 +343,13 @@ private struct ActionPill: View {
     }
 }
 
-private struct LiveEmptyMessage: View {
-    @Environment(\.notchTheme) private var theme
-    let title: String
-    let detail: String
-
-    var body: some View {
-        VStack(spacing: 6) {
-            Image(systemName: "dot.radiowaves.left.and.right")
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(theme.accent.opacity(0.8))
-            Text(title)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(theme.primaryText)
-            Text(detail)
-                .font(.system(size: 11.5))
-                .foregroundStyle(theme.secondaryText)
-                .multilineTextAlignment(.center)
-        }
-        .padding(.horizontal, 12)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 26)
-    }
-}
-
-/// "3m 12s", "45s"; "just now", "4m ago".
+/// "3m 12s", "45s".
 enum LiveTime {
     static func elapsed(since start: Date, now: Date) -> String {
         let seconds = max(0, Int(now.timeIntervalSince(start)))
         if seconds < 60 { return "\(seconds)s" }
         if seconds < 3600 { return "\(seconds / 60)m \(seconds % 60)s" }
         return "\(seconds / 3600)h \(seconds % 3600 / 60)m"
-    }
-
-    static func ago(_ date: Date, now: Date) -> String {
-        let seconds = Int(now.timeIntervalSince(date))
-        if seconds < 45 { return "just now" }
-        if seconds < 3600 { return "\(max(1, seconds / 60))m ago" }
-        return "\(seconds / 3600)h ago"
     }
 }
 

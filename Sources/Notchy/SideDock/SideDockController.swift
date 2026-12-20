@@ -31,7 +31,7 @@ final class SideDockController {
     private var hoverOpenedAt = Date.distantPast
     /// The button is still down from a press that opened the dock (or was meant to).
     private var opensWithPress = false
-    /// ⌥A, ⌥B, ⌥L, registered only while the notch or the dock is open (they type characters).
+    /// ⌥A, ⌥B, registered only while the notch or the dock is open (they type characters).
     private var pageKeys: HotKeys?
     private var notchIsOpen = false
     /// Development aid: `NOTCHY_DOCK=history|folders|live|live-detail|agent|model` keeps the dock
@@ -51,7 +51,6 @@ final class SideDockController {
         pageKeys = HotKeys([
             (.optionA, { [weak self] in self?.togglePage(.history(folder: nil)) }),
             (.optionB, { [weak self] in self?.togglePage(.folders) }),
-            (.optionL, { [weak self] in self?.togglePage(.live) }),
         ])
     }
 
@@ -127,7 +126,7 @@ final class SideDockController {
         if settings.pageShortcuts, notchIsOpen || model.isOpen { pageKeys?.activate() } else { pageKeys?.deactivate() }
     }
 
-    /// ⌥A, ⌥B, ⌥L: opens the dock on that list, or puts it away if it's already showing it.
+    /// ⌥A, ⌥B: opens the dock on that list, or puts it away if it's already showing it.
     private func togglePage(_ page: SideDockModel.Page) {
         if model.isOpen, model.page == page {
             setOpen(false)
@@ -361,7 +360,6 @@ final class SideDockController {
             guard let self else { return }
             switch pinned {
             case "folders": self.model.show(.folders)
-            case "live": self.model.show(.live)
             case "live-detail":
                 if let first = self.model.chat.live.sessions.first { self.model.show(.liveSession(first.id)) }
             default: break

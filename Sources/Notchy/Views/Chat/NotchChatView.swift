@@ -146,11 +146,6 @@ private struct Composer: View {
                 VoiceProblem(text: problem) { chat.voice.dismissProblem() }
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
-            // The conversation on screen is a session still running elsewhere: say where it goes.
-            if let live = chat.currentOutsideSession {
-                LiveTargetLine(session: live)
-                    .transition(.opacity)
-            }
             InputBar(chat: chat, settings: settings, focusRequest: focusRequest, dismiss: dismiss)
         }
     }
@@ -170,7 +165,8 @@ private struct InputBar: View {
 
     private var placeholder: String {
         if chat.voice.isListening { return "Listening…" }
-        if chat.currentOutsideSession != nil { return "Message this session…" }
+        // A session still running elsewhere: the message joins it there.
+        if let live = chat.currentOutsideSession { return "Message this \(live.host.map { $0 + " " } ?? "")session…" }
         if !chat.attachments.isEmpty { return "Add a message, or just send" }
         // A new chat works in the project folder: say which, where it matters.
         let folder = chat.projectFolder
@@ -446,25 +442,5 @@ private struct VoiceProblem: View {
         .padding(.horizontal, 12)
         .frame(minHeight: 32)
         .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(theme.surface))
-    }
-}
-
-/// Above the input when the conversation is a session still running elsewhere: where the message goes.
-private struct LiveTargetLine: View {
-    @Environment(\.notchTheme) private var theme
-    let session: LiveSession
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Circle().fill(Color.green).frame(width: 6, height: 6)
-            Text("Live in \(session.host ?? "another app")")
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(theme.primaryText.opacity(0.9))
-            Text("· your message joins this session")
-                .font(.system(size: 11.5))
-                .foregroundStyle(theme.secondaryText)
-                .lineLimit(1)
-        }
-        .padding(.leading, 4)
     }
 }

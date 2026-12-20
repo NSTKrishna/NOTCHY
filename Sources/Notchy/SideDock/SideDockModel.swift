@@ -3,7 +3,7 @@ import Observation
 import SwiftUI
 import NotchyCore
 
-/// State of the side dock: the small tab on the right edge of the screen, with the logo of the
+/// State of the side dock: the small tab on the right edge of the screen, with the pet of the
 /// agent in use, that pulls out into everything that isn't the chat itself (past chats, folders,
 /// live sessions, the agent and its model).
 ///
@@ -14,24 +14,11 @@ import NotchyCore
 final class SideDockModel {
     /// What the open dock lists.
     enum Page: Equatable {
-        /// The agent's past sessions, optionally only those in one folder.
+        /// Sessions working now, then the agent's past ones, optionally only those in one folder.
         case history(folder: String?)
         case folders
-        /// Every session working now, here and elsewhere.
-        case live
-        /// One session from the Live list, followed as it works.
+        /// One of the sessions working now, followed as it goes.
         case liveSession(String)
-
-        var isLive: Bool {
-            switch self {
-            case .live, .liveSession: true
-            default: false
-            }
-        }
-
-        var isHistory: Bool {
-            if case .history = self { true } else { false }
-        }
     }
 
     /// A picker opened from the dock's header, shown as a card over the list.

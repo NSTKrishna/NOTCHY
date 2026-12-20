@@ -97,7 +97,7 @@ private struct SideDockTab: View {
 
 // MARK: - Open
 
-/// The open dock: the agent, its model and folder on top; past chats, folders and live sessions below.
+/// The open dock: the agent, its model and folder on top; chats and folders below.
 private struct SideDockContent: View {
     @Environment(\.notchTheme) private var theme
     let model: SideDockModel
@@ -113,8 +113,8 @@ private struct SideDockContent: View {
                 ZStack(alignment: .top) {
                     VStack(spacing: 8) {
                         SideDockTabs(model: model)
-                        if model.page.isLive {
-                            LivePageView(model: model)
+                        if case let .liveSession(id) = model.page {
+                            LiveSessionPage(model: model, id: id)
                         } else {
                             NotchPageView(model: model, agent: agent)
                         }
@@ -197,9 +197,7 @@ private struct SideDockContent: View {
                     .multilineTextAlignment(.center)
             }
             // An agent's app can be at work without the command-line tool the chat needs.
-            if !chat.live.sessions.isEmpty {
-                LivePageView(model: model).padding(.top, 14)
-            }
+            WorkingNow(model: model).padding(.top, 14)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -289,42 +287,30 @@ private struct SideDockField: View {
     }
 }
 
-/// Chats, Folders, Live: what the dock lists. Live carries how many sessions are working.
+/// Chats and Folders: what the dock lists.
 private struct SideDockTabs: View {
     @Environment(\.notchTheme) private var theme
     let model: SideDockModel
 
     var body: some View {
         HStack(spacing: 2) {
-            tab("Chats", help: "Past chats  ⌥A", isSelected: model.page.isHistory) { model.show(.history(folder: nil)) }
+            tab("Chats", help: "Chats  ⌥A", isSelected: model.page != .folders) { model.show(.history(folder: nil)) }
             tab("Folders", help: "Folders  ⌥B", isSelected: model.page == .folders) { model.show(.folders) }
-            tab("Live", help: "Live sessions  ⌥L", isSelected: model.page.isLive, badge: model.chat.workingCount) {
-                model.show(.live)
-            }
         }
         .padding(3)
         .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.white.opacity(0.06)))
     }
 
-    private func tab(_ title: String, help: String, isSelected: Bool, badge: Int = 0,
+    private func tab(_ title: String, help: String, isSelected: Bool,
                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 5) {
-                Text(title).font(.system(size: 12, weight: .semibold))
-                if badge > 0 {
-                    Text("\(badge)")
-                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                        .foregroundStyle(theme.onAccent)
-                        .padding(.horizontal, 4)
-                        .frame(minWidth: 15, minHeight: 15)
-                        .background(Capsule().fill(theme.accent))
-                }
-            }
-            .foregroundStyle(isSelected ? theme.primaryText : theme.secondaryText)
-            .frame(maxWidth: .infinity, minHeight: 26)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(isSelected ? Color.white.opacity(0.13) : .clear))
-            .contentShape(Rectangle())
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(isSelected ? theme.primaryText : theme.secondaryText)
+                .frame(maxWidth: .infinity, minHeight: 26)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(isSelected ? Color.white.opacity(0.13) : .clear))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(help)

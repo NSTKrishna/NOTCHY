@@ -19,9 +19,11 @@ struct NotchPageView: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 2) {
                     switch model.page {
-                    case let .history(folder): HistoryList(model: model, agent: agent, folder: folder)
+                    case let .history(folder):
+                        if folder == nil { WorkingNow(model: model).padding(.bottom, 6) }
+                        HistoryList(model: model, agent: agent, folder: folder)
                     case .folders: FolderList(model: model, agent: agent)
-                    case .live, .liveSession: EmptyView()
+                    case .liveSession: EmptyView()
                     }
                 }
                 .padding(.bottom, PageFade.height)
@@ -31,6 +33,8 @@ struct NotchPageView: View {
         }
         // The agent can be switched with the list in view, so each one's sessions are read as it's shown.
         .onChange(of: agent.id, initial: true) { chat.library.refresh(agent) }
+        // One that finishes moves down into the list.
+        .onChange(of: chat.workingCount) { chat.library.refresh(agent) }
     }
 
     /// Filtered to one folder: which, and a way to see everything.
@@ -80,6 +84,13 @@ struct PageFade: View {
     }
 }
 
+/// A folder's name, unless a program made it up: tools that run agents name theirs by a code, which
+/// tells nobody anything.
+private func readableFolderName(_ path: String) -> String? {
+    let name = (path as NSString).lastPathComponent
+    return UUID(uuidString: name) == nil ? name : nil
+}
+
 /// Past sessions, newest first. Choosing one opens it in the chat, ready to continue.
 private struct HistoryList: View {
     @Environment(\.notchTheme) private var theme
@@ -88,19 +99,24 @@ private struct HistoryList: View {
     let folder: String?
 
     var body: some View {
-        let sessions = model.chat.library.sessions(for: agent.id, in: folder)
+        // Ones at work are above, under "Working now".
+        let working = folder == nil ? model.chat.workingSessionIDs.union(model.chat.live.working.map(\.id)) : []
+        let sessions = model.chat.library.sessions(for: agent.id, in: folder).filter { !working.contains($0.id) }
         if sessions.isEmpty {
-            EmptyPageMessage(text: model.chat.library.loading.contains(agent.id)
-                             ? "Reading \(agent.definition.name)'s sessions…"
-                             : "No \(agent.definition.name) sessions yet.")
+            if working.isEmpty {
+                EmptyPageMessage(text: model.chat.library.loading.contains(agent.id)
+                                 ? "Reading \(agent.definition.name)'s chats…"
+                                 : "No \(agent.definition.name) chats yet.")
+            }
         } else {
+            if model.chat.workingCount > 0, folder == nil { SectionLabel(text: "Earlier").padding(.bottom, 2) }
             LazyVStack(alignment: .leading, spacing: 2) {
                 ForEach(sessions) { session in
                     let hasDraft = model.chat.hasDraft(sessionID: session.id)
                     PageRow(
                         title: session.title,
                         detail: [hasDraft ? "Unsent draft" : nil,
-                                 folder == nil ? session.workingDirectory.map { ($0 as NSString).lastPathComponent } : nil,
+                                 folder == nil ? session.workingDirectory.flatMap(readableFolderName) : nil,
                                  session.updated.formatted(.relative(presentation: .named))]
                             .compactMap { $0 }.joined(separator: " · "),
                         systemImage: hasDraft ? "pencil.line" : "bubble.left",
@@ -123,15 +139,15 @@ private struct FolderList: View {
     let agent: DetectedAgent
 
     var body: some View {
-        let folders = model.chat.library.folders(for: agent.id)
+        let folders = model.chat.library.folders(for: agent.id).filter { readableFolderName($0.path) != nil }
         // Anywhere else on the Mac.
         PageRow(title: "Choose Folder…", detail: "Start a chat in any folder", systemImage: "folder.badge.plus") {
             if model.chat.chooseProjectFolder() { model.openChat() }
         }
         if folders.isEmpty {
             EmptyPageMessage(text: model.chat.library.loading.contains(agent.id)
-                             ? "Reading \(agent.definition.name)'s sessions…"
-                             : "No folders yet. Sessions you start show up here by folder.")
+                             ? "Reading \(agent.definition.name)'s chats…"
+                             : "Folders you chat in show up here.")
         } else {
             LazyVStack(alignment: .leading, spacing: 2) {
                 ForEach(folders) { folder in

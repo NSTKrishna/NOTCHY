@@ -38,11 +38,15 @@ final class ChatController {
     /// need these would otherwise be redrawn by every word streamed into `conversations`.
     private(set) var currentAgentID: String?
     private(set) var currentSessionID: String?
+    /// The agents' own sessions behind the conversations working here.
+    private(set) var workingSessionIDs: Set<String> = []
 
     private func noteCurrentIdentity() {
         let current = current
         if currentAgentID != current?.agentID { currentAgentID = current?.agentID }
         if currentSessionID != current?.agentSessionID { currentSessionID = current?.agentSessionID }
+        let working = Set(conversations.filter { $0.turns.last?.phase.isActive == true }.compactMap(\.agentSessionID))
+        if workingSessionIDs != working { workingSessionIDs = working }
     }
     var draft = ""
     private(set) var attachments: [URL] = []

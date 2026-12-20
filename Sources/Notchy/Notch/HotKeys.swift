@@ -12,7 +12,6 @@ final class HotKeys {
 
         static let optionA = Shortcut(keyCode: UInt32(kVK_ANSI_A), modifiers: UInt32(optionKey))
         static let optionB = Shortcut(keyCode: UInt32(kVK_ANSI_B), modifiers: UInt32(optionKey))
-        static let optionL = Shortcut(keyCode: UInt32(kVK_ANSI_L), modifiers: UInt32(optionKey))
         /// Voice, from anywhere: ⌃⌥V. (⌃⌥Space is macOS's own "next input source".)
         static let controlOptionV = Shortcut(keyCode: UInt32(kVK_ANSI_V), modifiers: UInt32(controlKey | optionKey))
     }
