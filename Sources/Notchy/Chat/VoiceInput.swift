@@ -53,7 +53,9 @@ final class VoiceInput {
         cancelled = false
         state = .starting
         Task { @MainActor in
-            guard await Self.permitted() else {
+            let permitted = await Self.permitted()
+            guard state == .starting else { return } // Cancelled while macOS was asking.
+            guard permitted else {
                 state = .unavailable("Perch needs microphone and speech recognition access. Turn them on in System Settings → Privacy & Security.")
                 return
             }
@@ -103,9 +105,12 @@ final class VoiceInput {
 
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
+        // No microphone at all (a Mac mini, say): tapping it would raise an exception.
+        guard format.sampleRate > 0, format.channelCount > 0 else { throw VoiceError.noMicrophone }
         nonisolated(unsafe) let feed = request
         input.removeTap(onBus: 0)
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+        // Called on the audio thread, hence `@Sendable`: see `permitted()`.
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { @Sendable [weak self] buffer, _ in
             feed.append(buffer)
             let level = Self.level(of: buffer)
             Task { @MainActor [weak self] in self?.level = level }
@@ -114,7 +119,7 @@ final class VoiceInput {
         try engine.start()
 
         lastHeard = .now
-        task = recognizer.recognitionTask(with: request) { [weak self] result, error in
+        task = recognizer.recognitionTask(with: request) { @Sendable [weak self] result, error in
             let text = result?.bestTranscription.formattedString
             let isFinal = result?.isFinal ?? false
             let failed = error != nil
@@ -162,9 +167,13 @@ final class VoiceInput {
 
     // MARK: - Helpers
 
-    private static func permitted() async -> Bool {
+    /// The system answers on a queue of its own, so nothing here may belong to the main actor: a
+    /// closure that did would stop the app the moment it was called.
+    nonisolated private static func permitted() async -> Bool {
         let speech = await withCheckedContinuation { continuation in
-            SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0 == .authorized) }
+            SFSpeechRecognizer.requestAuthorization { @Sendable status in
+                continuation.resume(returning: status == .authorized)
+            }
         }
         guard speech else { return false }
         return await AVCaptureDevice.requestAccess(for: .audio)
@@ -179,4 +188,10 @@ final class VoiceInput {
         let decibels = 20 * log10(max(rms, 0.000_01))
         return max(0, min(1, (decibels + 50) / 40))
     }
+}
+
+private enum VoiceError: LocalizedError {
+    case noMicrophone
+
+    var errorDescription: String? { "no microphone was found." }
 }
