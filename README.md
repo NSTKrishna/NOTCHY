@@ -55,7 +55,15 @@ Perch turns the notch into the front desk for every coding agent on your Mac.
 
 ## Get it running
 
-Needs macOS 26+ and Swift 6.2. The Command Line Tools are enough.
+Needs macOS 26+ on Apple silicon. Paste this into Terminal:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/NSTKrishna/perch./main/scripts/install.sh | sh
+```
+
+It downloads the latest release, puts Perch in Applications and opens it. Installed this way, macOS doesn't stop it on first launch. [Read the script](scripts/install.sh) first if you like; it's short.
+
+Or build it yourself. You need Swift 6.2; the Command Line Tools are enough.
 
 ```sh
 git clone https://github.com/NSTKrishna/NOTCHY.git && cd NOTCHY
