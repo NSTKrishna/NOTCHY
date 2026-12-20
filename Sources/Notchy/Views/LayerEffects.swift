@@ -7,6 +7,15 @@ import SwiftUI
 // every frame. These two are Core Animation layers instead: the loop runs in the system's render
 // server, and NOTCHY does no work per frame.
 
+extension CAAnimation {
+    /// For anything that loops for hours. Left alone, a loop is redrawn at the display's full rate
+    /// (120 times a second on a MacBook Pro), which small, slow movement doesn't need and the
+    /// system's compositor pays for.
+    func easeOffDisplay() {
+        preferredFrameRateRange = CAFrameRateRange(minimum: 20, maximum: 30, preferred: 30)
+    }
+}
+
 // MARK: - Pixel grid
 
 /// A 3×3 grid of pixels with the centre left out, each flickering on its own beat.
@@ -102,6 +111,7 @@ final class PixelGridView: NSView {
         flicker.repeatCount = .infinity
         flicker.timeOffset = pixel.value(forKey: "flickerDelay") as? Double ?? 0
         flicker.isRemovedOnCompletion = false
+        flicker.easeOffDisplay()
         pixel.add(flicker, forKey: "flicker")
     }
 }
@@ -233,6 +243,7 @@ final class ShimmerTextView: NSView {
         sweep.duration = 3
         sweep.repeatCount = .infinity
         sweep.isRemovedOnCompletion = false
+        sweep.easeOffDisplay()
         gradient.add(sweep, forKey: "sweep")
     }
 }
@@ -328,6 +339,7 @@ final class SpinnerView: NSView {
         spin.duration = 0.9
         spin.repeatCount = .infinity
         spin.isRemovedOnCompletion = false
+        spin.easeOffDisplay()
         arc.add(spin, forKey: "spin")
     }
 }

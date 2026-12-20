@@ -2,7 +2,7 @@ import SwiftUI
 import NotchyCore
 
 /// Fills the (tightly sized, transparent) panel and draws the notch at its top centre: the camera
-/// housing when idle, its compact indicator (logo and loader) while an agent works, the chat when open.
+/// housing when idle, its compact indicator (pet and loader) while an agent works, the chat when open.
 ///
 /// There is nothing behind the notch: no shadow or backdrop, just the black shape morphing.
 struct NotchRootView: View {
@@ -36,15 +36,18 @@ struct NotchRootView: View {
                 .allowsHitTesting(model.isOpen)
                 .accessibilityHidden(!model.isOpen)
                 .animation(NotchMotion.content(opening: model.isOpen), value: model.isOpen)
-
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .clipShape(silhouette)
+        // Over the clipped notch rather than in it: the pet and loader can be at work for hours, and
+        // a mask as big as the open notch would be composited with every frame of them.
+        .overlay(alignment: .top) {
             if !model.isOpen, model.showsPreview {
                 NotchPreviewView(model: model)
                     .frame(width: size.width)
                     .transition(.notchWings)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .clipShape(silhouette)
         // Seal the top edge: anti-aliasing can leave a hairline of wallpaper between the shape and
         // the top of the screen.
         .overlay(alignment: .top) {
