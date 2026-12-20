@@ -2,8 +2,9 @@ import AppKit
 import SwiftUI
 import NotchyCore
 
-/// The agent's logo: taken from its own software on this Mac (see `AgentLogos`), otherwise its
-/// app icon, otherwise a simple tile. NOTCHY bundles no brand artwork.
+/// The agent's logo, for agents without a pet (see `AgentPet`): taken from its own software on this
+/// Mac (see `AgentLogos`), otherwise its app icon, otherwise a simple tile. Perch bundles no brand
+/// artwork.
 struct AgentIcon: View {
     let agent: DetectedAgent
     var size: CGFloat = 28
@@ -65,7 +66,7 @@ enum AgentLogos {
                 return Logo(image: AppIconCache.icon(forApp: app.path), isFullBleed: false)
             }
             // The Claude Code editor extension carries the Claude logo.
-            if let path = newestClaudeExtensionLogo(), let image = NSImage(contentsOfFile: path) {
+            if let path = ClaudeExtension.newest("claude-logo.png"), let image = NSImage(contentsOfFile: path) {
                 return Logo(image: image, isFullBleed: true)
             }
         default:
@@ -76,8 +77,11 @@ enum AgentLogos {
         }
         return nil
     }
+}
 
-    private static func newestClaudeExtensionLogo() -> String? {
+/// Files that come with the Claude Code editor extension, from the newest one installed.
+enum ClaudeExtension {
+    static func newest(_ resource: String) -> String? {
         let home = NSHomeDirectory()
         let roots = [".vscode", ".vscode-insiders", ".cursor", ".windsurf", ".antigravity"]
             .map { "\(home)/\($0)/extensions" }
@@ -86,9 +90,9 @@ enum AgentLogos {
         for root in roots {
             for folder in (try? fileManager.contentsOfDirectory(atPath: root)) ?? []
             where folder.hasPrefix("anthropic.claude-code-") {
-                let logo = "\(root)/\(folder)/resources/claude-logo.png"
-                guard let attributes = try? fileManager.attributesOfItem(atPath: logo) else { continue }
-                candidates.append((logo, attributes[.modificationDate] as? Date ?? .distantPast))
+                let path = "\(root)/\(folder)/resources/\(resource)"
+                guard let attributes = try? fileManager.attributesOfItem(atPath: path) else { continue }
+                candidates.append((path, attributes[.modificationDate] as? Date ?? .distantPast))
             }
         }
         return candidates.max { $0.modified < $1.modified }?.path

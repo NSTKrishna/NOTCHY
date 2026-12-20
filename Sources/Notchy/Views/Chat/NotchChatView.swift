@@ -88,7 +88,7 @@ private struct ChatHeader: View {
         HStack(spacing: 0) {
             HStack(spacing: 8) {
                 if let agent = chat.agent {
-                    AgentIcon(agent: agent, size: 20)
+                    AgentPet(agent: agent, mood: activity.map { PetMood($0.kind) } ?? .idle, size: 26, isAwake: model.isOpen, greets: true)
                         .help(agent.definition.name)
                     Text(chat.current?.title ?? "New chat")
                         .font(.system(size: 13, weight: .semibold))

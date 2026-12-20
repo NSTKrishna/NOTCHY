@@ -54,7 +54,7 @@ private struct PanelHeader: View {
         let working = chat.workingCount
         HStack(spacing: 12) {
             if let agent = chat.agent {
-                AgentIcon(agent: agent, size: 34)
+                AgentPet(agent: agent, mood: chat.petMood(for: agent.id), size: 38, greets: true)
             } else {
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .fill(.white.opacity(0.1))

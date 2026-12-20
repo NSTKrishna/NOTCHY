@@ -3,7 +3,7 @@ import SwiftUI
 import NotchyCore
 
 /// Draws the side dock at the right of its (transparent) panel: closed, a small black tab with the
-/// logo of the agent in use; open, everything around the chat.
+/// pet of the agent in use; open, everything around the chat.
 struct SideDockRootView: View {
     let model: SideDockModel
     let openSettings: () -> Void
@@ -32,7 +32,7 @@ struct SideDockRootView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
         .clipShape(silhouette)
-        // Over the clipped dock rather than in it: its loader turns for hours, and a mask as big as
+        // Over the clipped dock rather than in it: the pet can be at work for hours, and a mask as big as
         // the open dock would be composited with every frame of it.
         .overlay(alignment: .trailing) {
             SideDockTab(model: model)
@@ -61,23 +61,18 @@ private extension AnyTransition {
 
 // MARK: - Closed
 
-/// The closed tab: the logo of the agent in use, ringed by a loader while anything works.
+/// The closed tab: the pet of the agent in use, up to whatever the agent is.
 private struct SideDockTab: View {
     @Environment(\.notchTheme) private var theme
     let model: SideDockModel
 
     var body: some View {
-        let agent = model.chat.agent
-        let working = model.settings.showActivityWhileClosed ? model.chat.workingCount : 0
-        // Amber when something is waiting for the user's approval.
-        let needsYou = !model.chat.pendingApprovals.isEmpty
+        let showsActivity = model.settings.showActivityWhileClosed
+        let agent = showsActivity ? model.chat.petAgent : model.chat.agent
+        let mood = showsActivity ? agent.map { model.chat.petMood(for: $0.id) } ?? .idle : .idle
         ZStack {
-            if working > 0, !model.isOpen {
-                ActivitySpinner(color: needsYou ? theme.activityColor(.waiting) : theme.accent, size: 26, lineWidth: 1.8)
-                    .transition(.opacity.combined(with: .scale(scale: 0.7)))
-            }
             if let agent {
-                AgentIcon(agent: agent, size: working > 0 ? 15 : 18)
+                AgentPet(agent: agent, mood: mood, size: 25, isAwake: !model.isOpen)
                     .id(agent.id)
                     .transition(.opacity.combined(with: .scale(scale: 0.6)))
             } else {
@@ -86,7 +81,15 @@ private struct SideDockTab: View {
                     .foregroundStyle(theme.primaryText)
             }
         }
-        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: working > 0)
+        // Waiting for the user's approval: an amber light over its head.
+        .overlay(alignment: .top) {
+            if mood == .waiting {
+                Circle().fill(theme.activityColor(.waiting)).frame(width: 6, height: 6).offset(y: -9)
+                    .transition(.scale.combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: mood)
+        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: agent?.id)
         .accessibilityElement()
         .accessibilityLabel(agent.map { "\($0.definition.name), open the side dock" } ?? "Open the side dock")
     }
@@ -132,7 +135,7 @@ private struct SideDockContent: View {
     private var header: some View {
         HStack(spacing: 8) {
             if let agent = chat.agent {
-                AgentHeader(agent: agent, activity: chat.activityLine(for: agent), canSwitch: chat.availableAgents.count > 1,
+                AgentHeader(agent: agent, mood: chat.petMood(for: agent.id), activity: chat.activityLine(for: agent), canSwitch: chat.availableAgents.count > 1,
                             isOpen: model.picker == .agent) { model.togglePicker(.agent) }
             } else {
                 Text("Perch").font(.system(size: 15, weight: .semibold, design: .serif))
@@ -202,11 +205,12 @@ private struct SideDockContent: View {
     }
 }
 
-/// The agent in use: logo, name and what it's doing on this Mac. Opens the agent picker when
+/// The agent in use: its pet, name and what it's doing on this Mac. Opens the agent picker when
 /// there's more than one.
 private struct AgentHeader: View {
     @Environment(\.notchTheme) private var theme
     let agent: DetectedAgent
+    let mood: PetMood
     let activity: String
     let canSwitch: Bool
     let isOpen: Bool
@@ -216,7 +220,7 @@ private struct AgentHeader: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 9) {
-                AgentIcon(agent: agent, size: 28)
+                AgentPet(agent: agent, mood: mood, size: 34, greets: true)
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 5) {
                         Text(agent.definition.name).font(.system(size: 14, weight: .semibold))

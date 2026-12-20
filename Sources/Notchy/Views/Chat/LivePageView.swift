@@ -163,7 +163,7 @@ private struct LiveRow: View {
                 let color = rowTheme.activityColor(activity.kind)
                 HStack(alignment: .center, spacing: 11) {
                     ZStack(alignment: .bottomTrailing) {
-                        if let agent { AgentIcon(agent: agent, size: 26) } else {
+                        if let agent { AgentPet(agent: agent, mood: PetMood(activity.kind), size: 30) } else {
                             RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.1)).frame(width: 26, height: 26)
                         }
                         StatusDot(kind: activity.kind, color: color, working: turn.phase.isActive)
@@ -315,7 +315,7 @@ private struct LiveSessionDetail: View {
             let color = sessionTheme.activityColor(activity.kind)
             // The status goes under the title rather than beside it, so neither crowds out the other.
             HStack(alignment: .top, spacing: 10) {
-                if let agent = chat.detectedAgent(id: session.agentID) { AgentIcon(agent: agent, size: 28) }
+                if let agent = chat.detectedAgent(id: session.agentID) { AgentPet(agent: agent, mood: PetMood(activity.kind), size: 34) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(session.title ?? session.turn.prompt)
                         .font(.system(size: 13.5, weight: .semibold))

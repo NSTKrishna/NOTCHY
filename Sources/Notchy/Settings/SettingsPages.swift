@@ -103,7 +103,7 @@ struct ThemeChoice: Identifiable, Hashable {
         + NotchTheme.presets.map { ThemeChoice(id: $0.id, name: $0.name) }
 }
 
-/// One coding agent: its logo, whether it's running, and a switch to show it in the notch.
+/// One coding agent: its pet, whether it's running, and a switch to show it in the notch.
 private struct AgentRow: View {
     let agent: DetectedAgent
     let store: AgentStore
@@ -111,7 +111,7 @@ private struct AgentRow: View {
     var body: some View {
         let enabled = store.isEnabled(agent)
         HStack(spacing: 12) {
-            AgentIcon(agent: agent, size: 26)
+            AgentPet(agent: agent, size: 30)
             VStack(alignment: .leading, spacing: 2) {
                 Text(agent.definition.name).font(.system(size: 13.5, weight: .medium))
                 HStack(spacing: 5) {

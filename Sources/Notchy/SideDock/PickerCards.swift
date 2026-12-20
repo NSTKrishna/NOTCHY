@@ -127,7 +127,7 @@ struct AgentPickerCard: View {
             Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1).padding(.horizontal, 8).padding(.vertical, 4)
             ForEach(chat.availableAgents) { option in
                 let running = chat.isRunning(option)
-                PickerRow(leading: AnyView(AgentIcon(agent: option, size: 22)),
+                PickerRow(leading: AnyView(AgentPet(agent: option, mood: chat.petMood(for: option.id), size: 26)),
                           title: option.definition.name,
                           subtitle: chat.activityLine(for: option),
                           subtitleDot: running ? Color.green : Color.white.opacity(0.25),

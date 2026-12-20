@@ -3,8 +3,8 @@ import SwiftUI
 import NotchyCore
 
 /// The closed notch while an agent works, here or anywhere on this Mac: compact, at the notch's
-/// own height. The agent's logo sits on the left of the camera housing; on the right, a loader
-/// and one word for what it's doing ("Thinking", "Running", "Needs you"), then "Done" for a moment.
+/// own height. The agent's pet sits on the left of the camera housing, acting out what it's
+/// doing; on the right, a loader and one word for what it's doing ("Thinking", "Running", "Needs you"), then "Done" for a moment.
 struct NotchPreviewView: View {
     @Environment(\.notchTheme) private var theme
     let model: NotchViewModel
@@ -20,7 +20,7 @@ struct NotchPreviewView: View {
             HStack(spacing: 0) {
                 HStack(spacing: 5) {
                     if let agent = preview.agent ?? chat.agent {
-                        AgentIcon(agent: agent, size: 17)
+                        AgentPet(agent: agent, mood: PetMood(activity.kind), size: 24, isAwake: !model.isOpen)
                             .id(agent.id)
                             .transition(.opacity.combined(with: .scale(scale: 0.7)))
                     }

@@ -300,6 +300,20 @@ final class ChatController {
     /// Everything working right now: NOTCHY's conversations and sessions elsewhere.
     var workingCount: Int { runtime.running.count + live.working.count }
 
+    /// What an agent's pet is up to: working anywhere on this Mac, or waiting for an answer here.
+    func petMood(for agentID: String) -> PetMood {
+        let isCurrent = agent?.id == agentID
+        if isCurrent, !pendingApprovals.isEmpty { return .waiting }
+        if live.working.contains(where: { $0.agentID == agentID }) || (isCurrent && !runtime.running.isEmpty) { return .working }
+        return .idle
+    }
+
+    /// The agent whose pet the side tab shows: the one in use, unless only another is working.
+    var petAgent: DetectedAgent? {
+        guard let agent, petMood(for: agent.id) == .idle, let busy = live.working.first else { return agent }
+        return detectedAgent(id: busy.agentID) ?? agent
+    }
+
     // MARK: - State for the views
 
     /// The agent the notch talks to: the open conversation's, else the one the user switched to,
