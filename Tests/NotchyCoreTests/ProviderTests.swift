@@ -89,6 +89,17 @@ private let now = Date(timeIntervalSince1970: 5_000)
     #expect(routed.contains("mcp__notchy__approve"))
     #expect(routed.contains("--resume"))
     #expect(!routed.contains("bypassPermissions") && !routed.contains("--permission-mode"))
+    // Questions are off unless the route names the tool for them.
+    #expect(!routed.contains("--allowedTools") && !routed.contains("--append-system-prompt"))
+    let asking = ClaudeApprovalRoute(mcpConfig: "{}", toolName: "mcp__notchy__approve",
+                                     questionToolName: "mcp__notchy__ask_user", respond: { _, _ in })
+    let withQuestions = await MainActor.run {
+        ClaudeProviderSession(launch: launch, capabilities: capabilities, approvals: asking).arguments(options: TurnOptions())
+    }
+    #expect(withQuestions.firstIndex(of: "--allowedTools").map { withQuestions[$0 + 1] } == "mcp__notchy__ask_user")
+    #expect(withQuestions.firstIndex(of: "--disallowedTools").map { withQuestions[$0 + 1] } == "AskUserQuestion")
+    #expect(withQuestions.firstIndex(of: "--append-system-prompt").map { withQuestions[$0 + 1] }?.contains("mcp__notchy__ask_user") == true)
+    #expect(ToolTitles.claude(name: "mcp__notchy__ask_user", input: [:]) == "Asking you a question")
     let plain = await MainActor.run {
         ClaudeProviderSession(launch: launch, capabilities: capabilities, approvals: nil).arguments(options: TurnOptions())
     }
@@ -104,6 +115,45 @@ private func script(_ name: String, _ body: String) throws -> String {
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
     return url.path
 }
+
+/// A stand-in for `claude -p --input-format stream-json`: answers each prompt with its number and
+/// its own process id, until interrupted or told to fail.
+private let fakeClaude = #"""
+#!/usr/bin/python3
+import json, os, sys
+def send(o): sys.stdout.write(json.dumps(o) + "\n"); sys.stdout.flush()
+assert "--input-format" in sys.argv
+count = 0
+for line in sys.stdin:
+    m = json.loads(line)
+    if m["type"] == "control_request":
+        send({"type": "control_response", "response": {"subtype": "success", "request_id": m["request_id"]}})
+        send({"type": "result", "subtype": "error_during_execution", "is_error": True})
+        continue
+    count += 1
+    text = m["message"]["content"]
+    send({"type": "system", "subtype": "init", "session_id": "cs-9", "model": "claude-test"})
+    if "slow" in text: continue
+    if "fail" in text:
+        send({"type": "result", "subtype": "success", "is_error": True, "result": "Not logged in"})
+        continue
+    reply = "%s %d from %d resumed=%s" % (text, count, os.getpid(), "--resume" in sys.argv)
+    send({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": reply}}})
+    send({"type": "result", "subtype": "success", "is_error": False, "result": reply})
+"""#
+
+/// A stand-in for the narrator's `claude`: answers each prompt with its text in capitals, slowly
+/// when asked to, and exits at once when started as "broken".
+private let fakeNarrator = #"""
+#!/usr/bin/python3
+import json, os, sys, time
+assert sys.argv[sys.argv.index("--tools") + 1] == "" and "--no-session-persistence" in sys.argv
+if os.environ.get("BROKEN"): sys.exit(2)
+for line in sys.stdin:
+    text = json.loads(line)["message"]["content"]
+    if "slow" in text: time.sleep(0.6)
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": "fail" in text, "result": text.upper()}), flush=True)
+"""#
 
 /// A stand-in for `codex app-server`: the handshake, a turn with streamed text and a command
 /// that needs approval, and interruption.
@@ -184,6 +234,53 @@ struct ProviderSessionTests {
         session.close()
     }
 
+    // MARK: Questions (the helper, given to Codex)
+
+    private static let questions = CodexQuestionRoute(
+        configOverride: ApprovalBridgeHelper.codexConfigOverride(helperExecutable: "/Apps/Per \"ch\"/Perch", socketPath: "/tmp/p.sock"),
+        environment: [ApprovalBridgeHelper.tokenVariable: "tok-c"], toolName: "mcp__notchy__ask_user")
+
+    @Test func codexIsGivenTheHelperWithItsTokenKeptOffTheCommandLine() throws {
+        let launch = SessionLaunch(sessionKey: "q1", executable: "/bin/true", workingDirectory: "/tmp", environment: ["PATH": "/bin"], resumeID: nil)
+        let session = CodexAppServerSession(launch: launch, capabilities: codexCapabilities(), questions: Self.questions)
+        let (arguments, environment) = session.serverLaunch
+        #expect(arguments.count == 3 && arguments[0] == "app-server" && arguments[1] == "-c")
+        let override = arguments[2]
+        #expect(override.hasPrefix("mcp_servers.notchy={command=\"/Apps/Per \\\"ch\\\"/Perch\", args=[\"--notchy-approval-bridge\", \"/tmp/p.sock\"]"))
+        #expect(override.contains("env_vars=[\"NOTCHY_APPROVAL_TOKEN\"]"))
+        #expect(override.contains("default_tools_approval_mode=\"approve\""))
+        #expect(override.contains("tool_timeout_sec=86400"))
+        #expect(!arguments.joined().contains("tok-c"))
+        #expect(environment == ["PATH": "/bin", "NOTCHY_APPROVAL_TOKEN": "tok-c"])
+
+        let plain = CodexAppServerSession(launch: launch, capabilities: codexCapabilities()).serverLaunch
+        #expect(plain.arguments == ["app-server"] && plain.environment == ["PATH": "/bin"])
+
+        // Codex is told about the tool as the thread starts, and shows the call as a question.
+        let params = CodexAppServerMapper.threadStartParams(cwd: "/p", model: nil, instructions: "Use mcp__notchy__ask_user")
+        #expect(params["developerInstructions"] as? String == "Use mcp__notchy__ask_user")
+        #expect(CodexAppServerMapper.threadStartParams(cwd: "/p", model: nil)["developerInstructions"] == nil)
+        var mapper = CodexAppServerMapper()
+        let started = mapper.events(method: "item/started", params: ["item": ["type": "mcpToolCall", "id": "q", "server": "notchy", "tool": "ask_user"]])
+        #expect(started == [.stepStarted(id: "q", title: "Asking you a question", kind: .other)])
+    }
+
+    @Test func codexThatRejectsTheHelperStartsAgainWithoutIt() async throws {
+        // An older Codex stops at startup on a setting it doesn't know.
+        let picky = fakeCodex.replacingOccurrences(of: "import json, sys\n",
+                                                   with: "import json, sys\nif \"-c\" in sys.argv: sys.stderr.write(\"unknown field\\n\"); sys.exit(1)\n")
+        let launch = SessionLaunch(sessionKey: "q2", executable: try script("codex", picky), workingDirectory: "/tmp",
+                                   environment: ProcessInfo.processInfo.environment, resumeID: nil)
+        let session = CodexAppServerSession(launch: launch, capabilities: codexCapabilities(), questions: Self.questions)
+        let log = EventLog()
+        session.onEvent = { log.events.append($0) }
+        try session.send("Create hello.txt", options: TurnOptions())
+        #expect(await log.waitFor { $0.contains { if case .approvalRequested = $0 { true } else { false } } })
+        #expect(session.serverLaunch.arguments == ["app-server"])
+        #expect(!log.events.contains { if case .failed = $0 { true } else { false } })
+        session.close()
+    }
+
     @Test func codexDeclinedCommandFailsThatStepOnly() async throws {
         let launch = SessionLaunch(sessionKey: "s2", executable: try script("codex", fakeCodex), workingDirectory: "/tmp",
                                    environment: ProcessInfo.processInfo.environment, resumeID: nil)
@@ -241,6 +338,96 @@ struct ProviderSessionTests {
         second.onEvent = { log2.events.append($0) }
         try second.send("hello", options: TurnOptions())
         #expect(await log2.waitFor { $0.contains(.usageLimitReached(message: "Claude AI usage limit reached")) })
+    }
+
+    private func keptClaude(_ key: String) throws -> (ClaudeProviderSession, EventLog) {
+        var capabilities = ProviderCapabilities.baseline(for: .claudeCode)
+        capabilities.keepsRunning = true
+        let launch = SessionLaunch(sessionKey: key, executable: try script("claude", fakeClaude), workingDirectory: "/tmp",
+                                   environment: [:], resumeID: nil)
+        let session = ClaudeProviderSession(launch: launch, capabilities: capabilities, approvals: nil)
+        let log = EventLog()
+        session.onEvent = { log.events.append($0) }
+        return (session, log)
+    }
+
+    /// The replies so far, as the fake wrote them: "<prompt> <count> from <pid> resumed=<bool>".
+    private func replies(_ events: [AgentChatEvent]) -> [[String]] {
+        events.compactMap { if case let .finished(result?) = $0 { result.components(separatedBy: " ") } else { nil } }
+    }
+
+    @Test func claudeKeepsOneProcessForTheConversation() async throws {
+        let (session, log) = try keptClaude("k1")
+        #expect(session.arguments(options: TurnOptions()).contains("--input-format"))
+        try session.send("one", options: TurnOptions())
+        #expect(throws: AgentRuntimeError.turnInProgress) { try session.send("early", options: TurnOptions()) }
+        #expect(await log.waitFor { self.replies($0).count == 1 })
+        try session.send("two", options: TurnOptions())
+        #expect(await log.waitFor { self.replies($0).count == 2 })
+        let (first, second) = (replies(log.events)[0], replies(log.events)[1])
+        #expect(first[0...1] == ["one", "1"] && second[0...1] == ["two", "2"])
+        #expect(first[3] == second[3]) // The same process answered both.
+        #expect(log.events.contains(.textDelta(second.joined(separator: " "))))
+
+        // Another model needs another process, which continues the conversation.
+        try session.send("three", options: TurnOptions(model: "opus"))
+        #expect(await log.waitFor { self.replies($0).count == 3 })
+        let third = replies(log.events)[2]
+        #expect(third[1] == "1" && third[3] != first[3] && third[4] == "resumed=True")
+        session.close()
+    }
+
+    @Test func claudeKeptProcessSurvivesAStoppedTurnButNotAFailedOne() async throws {
+        let (session, log) = try keptClaude("k2")
+        try session.send("one", options: TurnOptions())
+        #expect(await log.waitFor { self.replies($0).count == 1 })
+        try session.send("slow", options: TurnOptions())
+        try? await Task.sleep(for: .milliseconds(200))
+        session.cancel()
+        #expect(await log.waitFor { $0.last == .cancelled })
+        try session.send("two", options: TurnOptions())
+        #expect(await log.waitFor { self.replies($0).count == 2 })
+        #expect(replies(log.events)[1][3] == replies(log.events)[0][3]) // Stopping a turn kept the process.
+
+        try session.send("fail", options: TurnOptions())
+        #expect(await log.waitFor { $0.contains(.failed(message: "Not logged in")) || $0.contains { if case .usageLimitReached = $0 { true } else { false } } })
+        try session.send("three", options: TurnOptions())
+        #expect(await log.waitFor { self.replies($0).count == 3 })
+        #expect(replies(log.events)[2][3] != replies(log.events)[0][3])
+        session.close()
+    }
+
+    @Test func claudeKeptProcessIsLetGoWhenUnusedAndStartedAgain() async throws {
+        let (session, log) = try keptClaude("k3")
+        session.idleLimit = .milliseconds(150)
+        try session.send("one", options: TurnOptions())
+        #expect(await log.waitFor { self.replies($0).count == 1 })
+        try? await Task.sleep(for: .milliseconds(600))
+        try session.send("two", options: TurnOptions())
+        #expect(await log.waitFor { self.replies($0).count == 2 })
+        let second = replies(log.events)[1]
+        #expect(second[1] == "1" && second[3] != replies(log.events)[0][3] && second[4] == "resumed=True")
+        #expect(!log.events.contains(.cancelled))
+        session.close()
+    }
+
+    @Test func narratorAnswersInOrderAndALateAnswerIsNotTakenForTheNext() async throws {
+        let narrator = ClaudeNarrator(executable: try script("narrator", fakeNarrator), environment: [:])
+        #expect(await narrator.ask("one") == "ONE")
+        // Too slow: given up on. Its answer, when it comes, belongs to nobody.
+        #expect(await narrator.ask("slow two", timeout: .milliseconds(150)) == nil)
+        #expect(await narrator.ask("three") == "THREE")
+        #expect(await narrator.ask("fail four") == nil)
+        #expect(await narrator.ask("five") == "FIVE")
+        narrator.close()
+    }
+
+    @Test func narratorThatCannotStartIsNotStartedAgain() async throws {
+        let narrator = ClaudeNarrator(executable: try script("narrator", fakeNarrator), environment: ["BROKEN": "1"])
+        #expect(await narrator.ask("one", timeout: .seconds(3)) == nil)
+        #expect(await narrator.ask("two", timeout: .seconds(3)) == nil)
+        #expect(ClaudeNarrator.arguments(model: "haiku").contains("--setting-sources"))
+        narrator.close()
     }
 
     @Test func claudeCancelEndsTheTurnAsCancelled() async throws {
