@@ -1,0 +1,4 @@
+.hyperframes/
+renders/
+# Written by tools/make-audio.mjs
+assets/audio/
