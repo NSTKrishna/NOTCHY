@@ -6,15 +6,35 @@ import Foundation
 public enum AgentChatBackend: String, Sendable, CaseIterable {
     case claudeCode
     case codex
+    /// Gemini CLI, through the Agent Client Protocol (`gemini --acp`).
+    case gemini
+    /// Cursor's CLI, through the Agent Client Protocol.
+    case cursor
 
     /// The backend for a catalog agent, or `nil` if NOTCHY can't chat with it yet.
     public init?(agentID: String) {
         switch agentID {
         case "claude-code": self = .claudeCode
         case "codex": self = .codex
+        case "gemini-cli": self = .gemini
+        case "cursor": self = .cursor
         default: return nil
         }
     }
+
+    /// The agent's name, for "Codex is waiting".
+    public var displayName: String {
+        switch self {
+        case .claudeCode: "Claude Code"
+        case .codex: "Codex"
+        case .gemini: "Gemini"
+        case .cursor: "Cursor"
+        }
+    }
+
+    /// Whether the agent is driven through the Agent Client Protocol (`ACPSession`): one adapter
+    /// for every agent that speaks it, with nothing of the agent's own to parse.
+    public var speaksACP: Bool { self == .gemini || self == .cursor }
 
     /// Arguments for one turn. `sessionID` continues an earlier conversation; `model` and
     /// `effort` override the agent's own defaults when set.
@@ -38,6 +58,12 @@ public enum AgentChatBackend: String, Sendable, CaseIterable {
             if let effort { arguments += ["-c", "model_reasoning_effort=\"\(effort)\""] }
             if let sessionID { arguments += ["resume", sessionID] }
             return arguments + ["-"]
+        case .gemini:
+            // The folder is the one the user chose in Perch, so it is trusted for the session; without
+            // that Gemini refuses to work in a folder it hasn't been opened in before.
+            return ["--acp", "--skip-trust"]
+        case .cursor:
+            return ["acp"]
         }
     }
 
@@ -46,6 +72,7 @@ public enum AgentChatBackend: String, Sendable, CaseIterable {
         switch self {
         case .claudeCode: AgentModels.claudeMenu()
         case .codex: AgentModels.codexMenu(modelsCache: codexModelsCache, config: codexConfig)
+        case .gemini, .cursor: .empty // The agent's own default; ACP's model choice isn't settled yet.
         }
     }
 
@@ -74,6 +101,7 @@ public struct AgentStreamParser: Sendable {
         let events = switch backend {
         case .claudeCode: parseClaude(type: type, object)
         case .codex: parseCodex(type: type, object)
+        case .gemini, .cursor: [AgentChatEvent]() // Not read line by line: see `ACPSession`.
         }
         // Codex reports one failure twice ("error", then "turn.failed"); keep the first.
         return events.filter { event in
@@ -202,6 +230,7 @@ enum ToolTitles {
         case "WebFetch": return "Reading " + (string("url").flatMap { URL(string: $0)?.host } ?? "a web page")
         case "Task", "Agent": return string("description").map(capitalisedFirst) ?? "Running a subagent"
         case "TodoWrite": return "Updating the plan"
+        case ApprovalBridgeHelper.qualifiedQuestionToolName: return "Asking you a question"
         default:
             // MCP tools are named mcp__server__tool.
             let parts = name.split(separator: "_", omittingEmptySubsequences: true)

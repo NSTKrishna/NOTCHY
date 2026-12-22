@@ -15,11 +15,15 @@ public struct ProviderCapabilities: Equatable, Sendable {
     public var streamingText: Bool
     /// Codex only: the long-lived app-server protocol is available (otherwise `exec`).
     public var appServer: Bool
+    /// Claude Code only: prompts can be sent one after another to a process that stays running
+    /// (`--input-format stream-json`), so a turn doesn't wait for the CLI to start.
+    public var keepsRunning: Bool
     /// No supported CLI can pause a turn and continue it later.
     public let pause = false
 
     public init(approvals: Bool, resume: Bool, modelSelection: Bool, effortSelection: Bool,
-                cancel: Bool = true, streamingText: Bool, appServer: Bool) {
+                cancel: Bool = true, streamingText: Bool, appServer: Bool, keepsRunning: Bool = false) {
+        self.keepsRunning = keepsRunning
         self.approvals = approvals
         self.resume = resume
         self.modelSelection = modelSelection
@@ -31,7 +35,11 @@ public struct ProviderCapabilities: Equatable, Sendable {
 
     /// What can be assumed before detection has run: only the basics every version has.
     public static func baseline(for provider: AgentChatBackend) -> ProviderCapabilities {
-        ProviderCapabilities(approvals: false, resume: true, modelSelection: true, effortSelection: false,
+        if provider.speaksACP {
+            return ProviderCapabilities(approvals: true, resume: true, modelSelection: false, effortSelection: false,
+                                        streamingText: true, appServer: false)
+        }
+        return ProviderCapabilities(approvals: false, resume: true, modelSelection: true, effortSelection: false,
                              streamingText: provider == .claudeCode, appServer: false)
     }
 
@@ -50,7 +58,14 @@ public struct ProviderCapabilities: Equatable, Sendable {
                 modelSelection: help.contains("--model"),
                 effortSelection: help.contains("--effort"),
                 streamingText: help.contains("--include-partial-messages"),
-                appServer: false)
+                appServer: false,
+                keepsRunning: help.contains("--input-format"))
+        case .gemini, .cursor:
+            // Everything comes with the protocol; what matters is whether this version speaks it.
+            let speaksIt = provider == .gemini ? help.contains("--acp")
+                : help.range(of: #"(?m)^\s+acp\b"#, options: .regularExpression) != nil
+            return ProviderCapabilities(approvals: speaksIt, resume: speaksIt, modelSelection: false, effortSelection: false,
+                                        streamingText: speaksIt, appServer: false)
         case .codex:
             let appServer = help.range(of: #"(?m)^\s+app-server\b"#, options: .regularExpression) != nil
             let options = help + "\n" + subcommandHelp
