@@ -1,11 +1,13 @@
 import AVFoundation
 import FluidAudio
+import NotchyCore
 
 /// A neural voice: Kokoro, run on this Mac through Core ML (FluidAudio). It sounds like a person
 /// talking where the system's compact voice sounds like a machine reading.
 ///
 /// Its model files (about 140 MB) are not part of Perch and Perch never fetches them:
-/// `scripts/get-voice.sh` does, when the user runs it. Until they are there and loaded, and
+/// `scripts/get-voice.sh` does, when the user runs it. It comes with one voice; the script's
+/// `--voices` fetches the others, and the user picks one in the settings. Until they are there and loaded, and
 /// whenever Kokoro fails, the system voice speaks instead.
 @MainActor
 final class KokoroVoice: SpeechVoice {
@@ -24,10 +26,31 @@ final class KokoroVoice: SpeechVoice {
     }
 
     /// Where `get-voice.sh` puts the model, which is where FluidAudio looks.
-    static let modelFolder = FileManager.default.homeDirectoryForCurrentUser
+    nonisolated static let modelFolder = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".cache/fluidaudio/Models/kokoro-82m-coreml/ANE")
     static var isInstalled: Bool {
         FileManager.default.fileExists(atPath: modelFolder.appendingPathComponent("KokoroVocoder.mlmodelc").path)
+    }
+
+    /// The voices there are to choose from: none without the model.
+    static var voices: [CallVoice] { isInstalled ? CallVoice.installed(in: modelFolder) : [] }
+    /// The one the user chose in the settings, read for each thing said so a change is heard at once.
+    private static var chosen: CallVoice {
+        CallVoice.chosen(UserDefaults.standard.string(forKey: "callVoice"), from: voices)
+    }
+
+    /// Makes a fetched voice usable: the script leaves `voices/<voice>.json`, the model reads
+    /// `<voice>.bin`, and converting one into the other needs no network. The JSON is five
+    /// times the size, so it goes once the voice is written. False if the voice can't be used.
+    private nonisolated static func prepare(_ voice: CallVoice) -> Bool {
+        let files = FileManager.default
+        let ready = modelFolder.appendingPathComponent("\(voice.id).bin")
+        if files.fileExists(atPath: ready.path) { return true }
+        let fetched = modelFolder.appendingPathComponent("voices/\(voice.id).json")
+        guard let json = try? Data(contentsOf: fetched), let pack = try? KokoroAneVoicePack.load(fromJSON: json),
+              (try? pack.binaryData.write(to: ready, options: .atomic)) != nil else { return false }
+        try? files.removeItem(at: fetched)
+        return true
     }
 
     init() {
@@ -44,6 +67,8 @@ final class KokoroVoice: SpeechVoice {
         }
         state = .loading
         let started = Date()
+        let voices = Self.voices
+        Task.detached(priority: .utility) { voices.forEach { _ = Self.prepare($0) } }
         Task { [weak self] in
             do {
                 let manager = KokoroAneManager()
@@ -67,11 +92,14 @@ final class KokoroVoice: SpeechVoice {
         }
         let run = run
         let started = Date()
+        let chosen = Self.chosen
         work = Task { [weak self] in
-            let made = try? await manager.synthesizeDetailed(text: text)
+            // A voice fetched while Perch was running may still be waiting to be converted.
+            let usable = await Task.detached { Self.prepare(chosen) }.value
+            let made = try? await manager.synthesizeDetailed(text: text, voice: usable ? chosen.id : CallVoice.standard.id)
             if let made {
-                Self.note(String(format: "Kokoro made %.1f s of sound in %.2f s", Double(made.samples.count) / Double(made.sampleRate),
-                                 Date().timeIntervalSince(started)))
+                Self.note(String(format: "Kokoro (%@) made %.1f s of sound in %.2f s", chosen.id,
+                                 Double(made.samples.count) / Double(made.sampleRate), Date().timeIntervalSince(started)))
             }
             guard let self, self.run == run, !Task.isCancelled else { return }
             if let made, let buffer = Self.buffer(made.samples, rate: Double(made.sampleRate)) {

@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import NotchyCore
 import ServiceManagement
 
 /// The user's preferences. Each one is saved the moment it changes, and the notch reads them
@@ -66,6 +67,9 @@ final class NotchSettings {
     var hoverSensitivity: HoverSensitivity { didSet { save(hoverSensitivity.rawValue, "hoverSensitivity") } }
     var display: DisplayChoice { didSet { save(display.rawValue, "display") } }
 
+    /// The Kokoro voice a call speaks with, as its file is named (`af_heart`).
+    var callVoice: String { didSet { save(callVoice, "callVoice") } }
+
     // MARK: Appearance
 
     /// On: each agent's own theme (Claude terracotta, Codex indigo). Off: `themePreset`.
@@ -119,6 +123,7 @@ final class NotchSettings {
         expandOnHover = bool("expandOnHover", true)
         hoverSensitivity = value("hoverSensitivity", .balanced)
         display = value("display", .automatic)
+        callVoice = defaults.string(forKey: "callVoice") ?? CallVoice.standard.id
         matchAgentTheme = bool("matchAgentTheme", true)
         themePreset = defaults.string(forKey: "themePreset") ?? "graphite"
         customAccentHex = defaults.string(forKey: "customAccentHex")
@@ -138,7 +143,7 @@ final class NotchSettings {
         expandOnHover = true; hoverSensitivity = .balanced; display = .automatic
         matchAgentTheme = true; themePreset = "graphite"; customAccentHex = nil; proseStyle = .automatic
         motionStyle = .smooth; hoverSwell = true; showActivityWhileClosed = true; pageShortcuts = true
-        followOutsideSessions = true; autoApprove = false
+        followOutsideSessions = true; autoApprove = false; callVoice = CallVoice.standard.id
     }
 
     private func save(_ value: Any?, _ key: String) {

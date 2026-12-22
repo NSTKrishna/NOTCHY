@@ -5,7 +5,11 @@
 # model files from Hugging Face (FluidInference/kokoro-82m-coreml, at a fixed revision), put
 # where Perch looks for them. Without them Perch speaks with the system's voice.
 #
+# It comes with one voice, Heart. --voices adds the other 27 English ones (74 MB to download,
+# 14 MB kept once Perch has converted them); you pick one in Perch's settings, under More.
+#
 #   scripts/get-voice.sh            download what is missing
+#   scripts/get-voice.sh --voices   the same, and the other voices too
 #   scripts/get-voice.sh --check    only see whether every file can be reached
 #   scripts/get-voice.sh --remove   delete the voice again
 set -e
@@ -18,7 +22,7 @@ case ${1:-} in
     rm -rf $MODELS/kokoro-82m-coreml $MODELS/kokoro
     echo "Removed. Perch speaks with the system's voice again."
     exit 0 ;;
-  --check|"") ;;
+  --check|--voices|"") ;;
   *) echo "unknown argument: $1" >&2; exit 64 ;;
 esac
 
@@ -79,6 +83,18 @@ FILES=(
   "us_lexicon_cache.json kokoro/us_lexicon_cache.json"
 )
 
+# The other voices, as the repository has them: Perch turns each into the form the model reads.
+VOICES=(af_alloy af_aoede af_bella af_jessica af_kore af_nicole af_nova af_river af_sarah af_sky
+  am_adam am_echo am_eric am_fenrir am_liam am_michael am_onyx am_puck am_santa
+  bf_alice bf_emma bf_isabella bf_lily bm_daniel bm_fable bm_george bm_lewis)
+if [[ ${1:-} == --check || ${1:-} == --voices ]]; then
+  for voice in $VOICES; do
+    # Not one Perch has converted already.
+    [[ $1 == --voices && -s $MODELS/kokoro-82m-coreml/ANE/$voice.bin ]] && continue
+    FILES+=("voices/$voice.json kokoro-82m-coreml/ANE/voices/$voice.json")
+  done
+fi
+
 count=0
 for line in $FILES; do
   from=${line%% *} to=$MODELS/${line##* }
@@ -99,4 +115,6 @@ if [[ ${1:-} == --check ]]; then
 else
   echo "Downloaded $count of ${#FILES} files to $MODELS."
   echo "Perch uses the voice from its next call. The first call after this takes a while to load it."
+  [[ ${1:-} == --voices ]] && echo "Choose a voice in Perch's settings, under More."
+  true
 fi
