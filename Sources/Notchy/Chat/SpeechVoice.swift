@@ -1,4 +1,5 @@
 import AVFoundation
+import NotchyCore
 
 /// Something that turns text into the sound of a voice, on this Mac. `SpeechOutput` plays what it
 /// makes, so another voice (a neural one, say) only has to make sound; playing it, queueing it
@@ -11,6 +12,16 @@ protocol SpeechVoice: AnyObject {
     func stopMaking()
     /// Gets ready ahead of the first thing to say, so that doesn't wait for the voice to load.
     func warmUp()
+    /// Makes `text` in one particular voice, for the user to hear it before choosing it: never
+    /// in another voice, so with nothing to hear it ends without a sound.
+    func sample(_ voice: CallVoice, text: String, sound: @escaping (AVAudioPCMBuffer) -> Void, end: @escaping () -> Void)
+}
+
+extension SpeechVoice {
+    /// A voice with only one way to sound.
+    func sample(_ voice: CallVoice, text: String, sound: @escaping (AVAudioPCMBuffer) -> Void, end: @escaping () -> Void) {
+        make(text, sound: sound, end: end)
+    }
 }
 
 /// The system's speech (`AVSpeechSynthesizer`), made into sound without being played.

@@ -1,4 +1,5 @@
 import AppKit
+import NotchyCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -66,6 +67,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Development aid: `NOTCHY_ATTACH="/a.png:/b.txt"` attaches files as a drop would.
             if let files = ProcessInfo.processInfo.environment["NOTCHY_ATTACH"], !files.isEmpty {
                 chat.attach(files.split(separator: ":").map { URL(fileURLWithPath: String($0)) })
+            }
+            // Development aid: plays a voice's sample as picking it in the settings does.
+            if let voice = ProcessInfo.processInfo.environment["NOTCHY_SAMPLE"], !voice.isEmpty {
+                chat.speech.sample(CallVoice(id: voice))
             }
             if let prompt = ProcessInfo.processInfo.environment["NOTCHY_SEND"], !prompt.isEmpty {
                 chat.draft = prompt

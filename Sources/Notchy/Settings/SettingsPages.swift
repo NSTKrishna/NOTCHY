@@ -51,6 +51,15 @@ struct SimpleSettings: View {
     /// The agents the notch can talk to.
     private var chatAgents: [DetectedAgent] { store.installed.filter { AgentChatBackend(agentID: $0.id) != nil } }
 
+    /// Under the voice: what is being played, since the first sample waits for the model to load.
+    private func voiceNote(alone: Bool) -> String? {
+        switch chat.speech.sampling {
+        case .making: "Getting a sample ready…"
+        case .playing: "Playing a sample…"
+        case nil: alone ? "More with scripts/get-voice.sh --voices" : nil
+        }
+    }
+
     private func toggleMore() {
         withAnimation(NotchMotion.resize) { showsMore.isOn.toggle() }
         guard showsMore.isOn else { return }
@@ -90,10 +99,14 @@ struct SimpleSettings: View {
                 SettingsMenu(options: NotchSettings.DisplayChoice.allCases, selection: $settings.display) { $0.title }
             }
             if !voices.isEmpty {
-                SettingsRow(title: "Call voice", subtitle: voices.count == 1 ? "More with scripts/get-voice.sh --voices" : nil) {
+                SettingsRow(title: "Call voice", subtitle: voiceNote(alone: voices.count == 1)) {
                     SettingsMenu(options: voices, selection: Binding(
                         get: { CallVoice.chosen(settings.callVoice, from: voices) },
-                        set: { settings.callVoice = $0.id })) { $0.name }
+                        set: { voice in
+                            settings.callVoice = voice.id
+                            // Heard as it is picked, before a call uses it. In a call the next sentence is the sample.
+                            if chat.call == nil { chat.speech.sample(voice) }
+                        })) { $0.name }
                 }
             }
             SettingsToggle(title: "Show work in the closed notch", isOn: $settings.showActivityWhileClosed)
