@@ -1,6 +1,6 @@
 // Writes the film's sound: music.wav, sfx.wav and voice.wav, each 43 s, 48 kHz stereo.
 // Everything but the spoken lines is synthesised here. Times are the cues in film/film.js.
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const SR = 48000, LEN = 43 * SR, TAU = Math.PI * 2;
 let seed = 7; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2147483648 - 1; };
 const bus = () => ({ l: new Float32Array(LEN), r: new Float32Array(LEN), wl: new Float32Array(LEN) });
@@ -157,6 +157,7 @@ for (const [, b, g, duck] of tracks) for (let i = 0; i < LEN; i++) { const k = g
 const CEIL = 0.8, LOOK = 240, need = new Float32Array(LEN), lim = new Float32Array(LEN);
 for (let i = 0; i < LEN; i++) { let p = 0; for (const c of ["l", "r"]) p = Math.max(p, Math.abs(music[c][i] + sfx[c][i] + voice[c][i])); need[i] = Math.min(1, CEIL / (p || 1)); }
 { const q = []; let e = 1; for (let i = 0; i < LEN + LOOK; i++) { if (i < LEN) { while (q.length && need[q.at(-1)] >= need[i]) q.pop(); q.push(i); } const o = i - LOOK; if (o < 0) continue; while (q[0] < o) q.shift(); const m = need[q[0]] ?? 1; e = m < e ? e + (m - e) * 0.03 : e + (m - e) * 0.00025; lim[o] = Math.min(e, need[o]); } }
+mkdirSync(new URL("../assets/audio/", import.meta.url), { recursive: true }); // git leaves it out
 for (const [name, b] of tracks) { const out = Buffer.alloc(44 + LEN * 4); out.write("RIFF", 0); out.writeUInt32LE(36 + LEN * 4, 4); out.write("WAVEfmt ", 8); out.writeUInt32LE(16, 16); out.writeUInt16LE(1, 20); out.writeUInt16LE(2, 22); out.writeUInt32LE(SR, 24); out.writeUInt32LE(SR * 4, 28); out.writeUInt16LE(4, 32); out.writeUInt16LE(16, 34); out.write("data", 36); out.writeUInt32LE(LEN * 4, 40);
   for (let i = 0; i < LEN; i++) { out.writeInt16LE(Math.round(b.l[i] * lim[i] * 32767), 44 + i * 4); out.writeInt16LE(Math.round(b.r[i] * lim[i] * 32767), 46 + i * 4); }
   writeFileSync(new URL(`../assets/audio/${name}.wav`, import.meta.url), out); }
