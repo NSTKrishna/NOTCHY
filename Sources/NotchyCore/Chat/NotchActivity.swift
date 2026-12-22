@@ -42,6 +42,10 @@ public struct NotchActivity: Equatable, Sendable {
         case let .usageLimited(message):
             return NotchActivity(kind: .limited, detail: firstLine(message) ?? "Usage limit reached", meta: nil, label: "Usage limit")
         case .waitingForApproval:
+            if turn.pendingApprovals.isEmpty, let question = turn.pendingQuestions.first {
+                return NotchActivity(kind: .waiting, detail: firstLine(question.question) ?? "Waiting for your answer",
+                                     meta: nil, label: "Has a question")
+            }
             let request = turn.pendingApprovals.first
             let more = turn.pendingApprovals.count > 1 ? "+\(turn.pendingApprovals.count - 1) more" : nil
             return NotchActivity(kind: .waiting, detail: request?.title ?? "Waiting for your approval", meta: more,

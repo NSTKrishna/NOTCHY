@@ -31,7 +31,8 @@ private func turn(_ backend: AgentChatBackend, _ lines: [String]) -> AgentTurn {
 @Test func onlyAgentsWithABackendCanChat() {
     #expect(AgentChatBackend(agentID: "claude-code") == .claudeCode)
     #expect(AgentChatBackend(agentID: "codex") == .codex)
-    #expect(AgentChatBackend(agentID: "gemini-cli") == nil)
+    #expect(AgentChatBackend(agentID: "gemini-cli") == .gemini)
+    #expect(AgentChatBackend(agentID: "aider") == nil)
 }
 
 // MARK: - Claude Code stream (shape copied from a real `claude -p` run, trimmed)

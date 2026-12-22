@@ -18,6 +18,10 @@ public enum AgentChatEvent: Equatable, Sendable {
     case approvalRequested(ApprovalRequest)
     /// A pending approval was answered, expired, or withdrawn by the agent.
     case approvalResolved(id: String, approved: Bool)
+    /// The agent asked the user a question and is waiting for the answer.
+    case questionAsked(UserQuestion)
+    /// A pending question was answered, skipped, or withdrawn by the agent.
+    case questionResolved(id: String)
     /// The account's usage limit stopped the turn.
     case usageLimitReached(message: String)
     /// The turn was cancelled (by the user, or because its session ended).
@@ -81,7 +85,7 @@ public struct AgentTurn: Identifiable, Equatable, Sendable {
         case thinking
         /// Reply text is arriving.
         case streaming
-        /// The agent asked for permission and is waiting for the user.
+        /// The agent asked for permission, or asked a question, and is waiting for the user.
         case waitingForApproval
         case done
         /// Cancelled by the user or because the session ended.
@@ -104,6 +108,8 @@ public struct AgentTurn: Identifiable, Equatable, Sendable {
     private var stepOffsets: [Int] = []
     /// Approvals the agent is waiting on, oldest first.
     public private(set) var pendingApprovals: [ApprovalRequest] = []
+    /// Questions the agent is waiting on, oldest first.
+    public private(set) var pendingQuestions: [UserQuestion] = []
     public private(set) var text = ""
     public private(set) var phase: Phase = .thinking
     public private(set) var model: String?
@@ -138,7 +144,7 @@ public struct AgentTurn: Identifiable, Equatable, Sendable {
             }
         case let .textDelta(delta):
             text += delta
-            if !text.isEmpty, pendingApprovals.isEmpty { phase = .streaming }
+            if !text.isEmpty, !isWaitingForUser { phase = .streaming }
         case let .stepStarted(id, title, kind, detail):
             if let index = steps.firstIndex(where: { $0.id == id }) {
                 steps[index] = AgentStep(id: id, title: title, state: steps[index].state, kind: kind,
@@ -166,16 +172,32 @@ public struct AgentTurn: Identifiable, Equatable, Sendable {
             phase = .waitingForApproval
         case let .approvalResolved(id, _):
             pendingApprovals.removeAll { $0.id == id }
-            if pendingApprovals.isEmpty, phase == .waitingForApproval {
-                phase = text.isEmpty ? .thinking : .streaming
-            }
+            resumeIfAnswered()
+        case let .questionAsked(question):
+            guard !pendingQuestions.contains(where: { $0.id == question.id }) else { return }
+            pendingQuestions.append(question)
+            phase = .waitingForApproval
+        case let .questionResolved(id):
+            pendingQuestions.removeAll { $0.id == id }
+            resumeIfAnswered()
         case let .usageLimitReached(message):
             finishSteps()
             phase = .usageLimited(message)
         case .cancelled:
             stop()
         }
-        if !phase.isActive { pendingApprovals.removeAll() }
+        if !phase.isActive {
+            pendingApprovals.removeAll()
+            pendingQuestions.removeAll()
+        }
+    }
+
+    private var isWaitingForUser: Bool { !pendingApprovals.isEmpty || !pendingQuestions.isEmpty }
+
+    private mutating func resumeIfAnswered() {
+        if !isWaitingForUser, phase == .waitingForApproval {
+            phase = text.isEmpty ? .thinking : .streaming
+        }
     }
 
     /// The user pressed stop.
@@ -183,6 +205,7 @@ public struct AgentTurn: Identifiable, Equatable, Sendable {
         guard phase.isActive else { return }
         finishSteps()
         pendingApprovals.removeAll()
+        pendingQuestions.removeAll()
         phase = .stopped
     }
 
