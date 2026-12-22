@@ -1,0 +1,61 @@
+@font-face { font-family: "League Gothic"; src: url("../assets/fonts/league-gothic-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Fraunces"; font-style: italic; font-weight: 900; src: url("../assets/fonts/fraunces-latin-900-italic.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 500; src: url("../assets/fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2"); }
+:root { --paper: #f8f0dd; --ink: #17130f; --red: #f0421c; --yel: #f7b915; --blue: #9cc7d8; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #f8f0dd; }
+#root { position: relative; width: 100%; height: 100%; overflow: hidden; color: var(--ink); font-family: "League Gothic", sans-serif; }
+.full { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+.scene { position: absolute; inset: 0; overflow: hidden; }
+.cam { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 50% 50%; }
+.line { position: absolute; white-space: nowrap; line-height: .8; letter-spacing: -.012em; }
+.line .m { display: inline-block; overflow: hidden; vertical-align: top; padding: .06em .015em .05em; margin: -.06em -.015em -.05em; }
+.line .c { display: inline-block; transform-origin: 50% 100%; will-change: transform; }
+.cut, .grp { position: absolute; }
+.cut i { display: block; filter: drop-shadow(7px 10px 0 rgba(23,19,15,.26)); }
+.cut img, .cut svg { display: block; width: 100%; height: auto; overflow: visible; }
+.mono { font-family: "IBM Plex Mono", monospace; font-weight: 500; }
+#paper { background: url("../assets/cut/paper.jpg"); mix-blend-mode: multiply; z-index: 90; }
+#grain { z-index: 91; mix-blend-mode: soft-light; opacity: .85; }
+#sheet { z-index: 15; }
+#s1 { z-index: 10; } #s2 { z-index: 20; } #s3 { z-index: 30; } #s5 { z-index: 12; } #s6 { z-index: 50; } #s7 { z-index: 60; } #s8 { z-index: 70; }
+
+.big { font-size: 372px; left: 84px; } .l1 { top: 74px; } .l2 { top: 372px; } .l3 { top: 690px; }
+#q-hook { fill: var(--ink); } #q-shadow { fill: rgba(23,19,15,.2); } #q-dot { fill: var(--red); }
+
+.you { left: 84px; top: 84px; font-size: 230px; }
+.where { position: absolute; left: 84px; top: 330px; } .where .line { position: relative; font-size: 420px; margin-bottom: 26px; }
+.w3 { color: var(--paper); }
+.steam { position: absolute; left: 0; top: -190px; } .steam path { fill: none; stroke: #f6efe0; stroke-width: 15; stroke-linecap: round; }
+
+#thirty { position: absolute; inset: 0; z-index: 2; color: var(--paper); }
+.three { left: 80px; top: 76px; font-size: 720px; } #moon0 { left: 356px; top: 80px; width: 510px; }
+.hours { left: 912px; top: 84px; font-size: 372px; } .waited { left: 920px; top: 440px; font-size: 141px; }
+#bars { position: absolute; inset: 0; } #bars b { position: absolute; bottom: -10px; width: 11px; background: var(--paper); transform-origin: 50% 100%; } #bars b.p { background: var(--red); }
+#tally { position: absolute; z-index: 2; left: 1588px; top: 86px; font-size: 32px; line-height: 1.42; color: var(--paper); }
+#poles { position: absolute; left: 0; top: 0; width: 3840px; height: 1080px; overflow: visible; } #poles path { fill: none; stroke: var(--ink); stroke-width: 6; } #poles .post { fill: var(--ink); stroke: none; }
+#sky-type { position: absolute; left: 1836px; top: 0; color: var(--ink); } #sky-type .t1 { left: 0; top: 478px; font-size: 220px; } #sky-type .t2 { left: 0; top: 668px; font-size: 560px; color: var(--red); }
+.tag-paper { position: absolute; padding: 9px 20px 7px; background: #f6efe0; color: var(--ink); font-size: 46px; line-height: 1; letter-spacing: .01em; white-space: nowrap; box-shadow: 5px 7px 0 rgba(23,19,15,.24); transform-origin: 50% -30px; }
+
+#rows .line { font-size: 340px; color: #c92f0e; left: -300px; } #rows .line:nth-child(even) { color: var(--ink); }
+.side { font-size: 560px; color: var(--paper); } #perch-word { left: 40px; top: 96px; } #calls-word { right: 40px; top: 600px; }
+#phone { left: 652px; top: -236px; width: 662px; height: 1407px; transform-origin: 38% 70%; } #dial { position: absolute; left: 236px; top: 1013px; width: 308px; height: 295px; transform-origin: 50% 50%; }
+
+#wire { fill: none; stroke: var(--ink); stroke-width: 9; stroke-linejoin: round; stroke-linecap: round; } #wire-under { fill: none; stroke: rgba(23,19,15,.2); stroke-width: 9; }
+.say { position: absolute; line-height: .88; letter-spacing: -.012em; } .say span { display: inline-block; transform-origin: 0 100%; }
+.a1 { left: 84px; top: 96px; font-size: 252px; width: 1300px; white-space: nowrap; } .a2 { left: 84px; top: 70px; font-size: 216px; width: 1300px; }
+.human { font-family: "Fraunces", serif; font-style: italic; font-weight: 900; font-size: 184px; line-height: .95; letter-spacing: -.04em; word-spacing: .14em; color: var(--paper); left: 745px; top: 50px; width: 1150px; }
+.a3 { left: 84px; top: 44px; font-size: 450px; width: 1500px; }
+
+#zoom { position: absolute; inset: 0; transform-origin: 1786px 1080px; } #bars2 b { position: absolute; bottom: 0; width: 11px; background: #c48300; }
+#point path { fill: none; stroke: var(--red); stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 1; }
+#sliver { position: absolute; left: 1780px; bottom: 0; width: 12px; height: 7px; background: var(--red); }
+.that { left: 84px; top: 84px; font-size: 470px; }
+#block { position: absolute; inset: 0; overflow: hidden; background: var(--red); color: var(--paper); } .secs { left: 74px; top: 250px; font-size: 700px; }
+#reply { left: 330px; top: 60px; width: 1090px; } #reply i { background: #f6efe0; padding: 22px 22px 26px; clip-path: polygon(.6% 1.2%, 34% 0, 99% .8%, 100% 52%, 98.8% 99%, 58% 100%, 1.4% 98.6%, 0 40%); }
+#stamp { position: absolute !important; width: 620px !important; right: 60px; top: 250px; } #stamp rect { fill: #f6efe0; stroke: var(--red); stroke-width: 15; } #stamp text { font: 208px "League Gothic"; fill: var(--red); text-anchor: middle; letter-spacing: .01em; }
+
+#notch { fill: #0b0908; } #wl, #wr { fill: none; stroke: var(--ink); stroke-width: 7; }
+.name .m { padding-bottom: .12em; margin-bottom: -.12em; }
+.name { left: 420px; top: 243px; font-size: 640px; letter-spacing: -.02em; line-height: .95; } #orb { position: absolute; width: 104px; height: 104px; border-radius: 50%; background: var(--red); left: 908px; top: 176px; }
+.tag { left: 432px; top: 930px; font-size: 118px; } .mac { position: absolute; right: 96px; bottom: 66px; font-size: 34px; }
