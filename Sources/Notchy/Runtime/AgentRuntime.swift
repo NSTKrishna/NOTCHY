@@ -2,25 +2,35 @@ import AppKit
 import Observation
 import NotchyCore
 
-/// Every approval request from every session, and the one place they are answered.
+/// Every approval request and every question from every session, and the one place they are answered.
 ///
 /// Requests come from the providers' own mechanisms: Codex app-server requests through its
 /// session; Claude Code requests through `ApprovalBroker` from NOTCHY's permission-prompt helper.
 /// Whatever happens, each request gets exactly one answer: the user's, or a denial when it times
 /// out, its session ends, or NOTCHY quits.
+///
+/// Questions (`ask_user`, from the same helper) wait for as long as their turn runs: nothing is
+/// at risk while one is open, so they never expire on their own.
 @MainActor
 @Observable
 final class ApprovalCenter {
     private(set) var queue = ApprovalQueue(timeout: 300)
     var pending: [ApprovalRequest] { queue.pending }
+    /// Questions agents are waiting on, oldest first.
+    private(set) var questions: [UserQuestion] = []
 
     /// Pushes an event into the conversation that owns a session.
     @ObservationIgnored var deliver: ((_ sessionKey: String, AgentChatEvent) -> Void)?
     /// A new request arrived (for the notch's alert).
     @ObservationIgnored var onNewRequest: ((ApprovalRequest) -> Void)?
+    /// A new question arrived (for the notch's alert).
+    @ObservationIgnored var onNewQuestion: ((UserQuestion) -> Void)?
+    @ObservationIgnored private var questionResponders: [String: @Sendable (QuestionReply) -> Void] = [:]
 
     @ObservationIgnored private var responders: [String: (ApprovalDecision) -> Void] = [:]
     @ObservationIgnored private var sessionKeysByToken: [String: String] = [:]
+    /// The agent each session with a helper runs, for saying who is asking.
+    @ObservationIgnored private var providers: [String: AgentChatBackend] = [:]
     @ObservationIgnored private var expiryTask: Task<Void, Never>?
     @ObservationIgnored private var broker: ApprovalBroker?
     @ObservationIgnored private let helperExecutable: String?
@@ -33,6 +43,9 @@ final class ApprovalCenter {
         let broker = ApprovalBroker(socketPath: ApprovalBroker.defaultSocketPath())
         broker.onRequest = { [weak self] request, reply in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.claudeRequested(request, reply: reply) } }
+        }
+        broker.onQuestion = { [weak self] question, reply in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.agentAsked(question, reply: reply) } }
         }
         broker.onWithdraw = { [weak self] token, requestID in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.withdraw(token: token, requestID: requestID) } }
@@ -51,6 +64,7 @@ final class ApprovalCenter {
 
     func stop() {
         for request in queue.pending { decide(request, .deny(reason: "Perch quit before you decided.")) }
+        for question in questions { resolve(question, .unanswered("Perch quit before the question was answered.")) }
         broker?.stop()
         try? FileManager.default.removeItem(at: configFolder)
     }
@@ -59,6 +73,7 @@ final class ApprovalCenter {
     func closeSession(_ sessionKey: String) {
         endSession(sessionKey)
         for (token, key) in sessionKeysByToken where key == sessionKey { sessionKeysByToken[token] = nil }
+        providers[sessionKey] = nil
         try? FileManager.default.removeItem(at: configFolder.appendingPathComponent("\(sessionKey).json"))
     }
 
@@ -68,16 +83,43 @@ final class ApprovalCenter {
     /// offered (then Claude keeps denying anything that needs approval, as it does by default).
     func claudeRoute(sessionKey: String) -> ClaudeApprovalRoute? {
         guard let broker, let helperExecutable else { return nil }
-        let token = sessionKeysByToken.first { $0.value == sessionKey }?.key ?? Self.randomToken()
-        sessionKeysByToken[token] = sessionKey
+        let token = token(for: sessionKey, provider: .claudeCode)
         guard let configFile = try? ApprovalBridgeHelper.writeMCPConfig(
             helperExecutable: helperExecutable, socketPath: broker.socketPath, token: token,
             folder: configFolder, name: sessionKey) else { return nil }
         return ClaudeApprovalRoute(
             mcpConfig: configFile.path,
             toolName: ApprovalBridgeHelper.qualifiedToolName,
+            questionToolName: ApprovalBridgeHelper.qualifiedQuestionToolName,
             respond: { _, _ in } // Claude's answers go back through the broker reply, below.
         )
+    }
+
+    /// The route Codex uses to reach NOTCHY with questions for this session, or `nil` if they
+    /// can't be offered. Its approvals don't come this way: they arrive through its own session.
+    func codexRoute(sessionKey: String) -> CodexQuestionRoute? {
+        guard let broker, let helperExecutable else { return nil }
+        return CodexQuestionRoute(
+            configOverride: ApprovalBridgeHelper.codexConfigOverride(helperExecutable: helperExecutable, socketPath: broker.socketPath),
+            environment: [ApprovalBridgeHelper.tokenVariable: token(for: sessionKey, provider: .codex)],
+            toolName: ApprovalBridgeHelper.qualifiedQuestionToolName)
+    }
+
+    /// The route an agent that speaks ACP uses to reach NOTCHY with questions for this session.
+    /// Its approvals don't come this way: they arrive through its own session.
+    func helperRoute(sessionKey: String, provider: AgentChatBackend) -> HelperRoute? {
+        guard let broker, let helperExecutable else { return nil }
+        return HelperRoute(command: helperExecutable,
+                           arguments: [ApprovalBridgeHelper.launchFlag, broker.socketPath],
+                           environment: [ApprovalBridgeHelper.tokenVariable: token(for: sessionKey, provider: provider)])
+    }
+
+    /// The session's token, made the first time it is needed.
+    private func token(for sessionKey: String, provider: AgentChatBackend) -> String {
+        let token = sessionKeysByToken.first { $0.value == sessionKey }?.key ?? Self.randomToken()
+        sessionKeysByToken[token] = sessionKey
+        providers[sessionKey] = provider
+        return token
     }
 
     /// Adds a request raised by a session (Codex). Returns `false` for a duplicate.
@@ -116,6 +158,53 @@ final class ApprovalCenter {
         for request in queue.pending(for: sessionKey) {
             decide(request, .deny(reason: "The session ended before you decided."))
         }
+        for question in questions(for: sessionKey) {
+            resolve(question, .unanswered("The session ended before the question was answered."))
+        }
+    }
+
+    // MARK: Questions
+
+    func questions(for sessionKey: String) -> [UserQuestion] { questions.filter { $0.sessionKey == sessionKey } }
+
+    /// The user's answer, in their own words or one of the options.
+    func answer(_ question: UserQuestion, _ text: String) {
+        resolve(question, .answer(text))
+    }
+
+    /// The user would rather not say: the agent is told to carry on as it sees fit.
+    func skip(_ question: UserQuestion) {
+        resolve(question, .unanswered("The user skipped the question."))
+    }
+
+    /// Delivered once; a second answer to the same question finds nothing.
+    private func resolve(_ question: UserQuestion, _ reply: QuestionReply) {
+        guard forgetQuestion(question.id) else { return }
+        questionResponders.removeValue(forKey: question.id)?(reply)
+    }
+
+    /// Takes a question off the list and tells its conversation, without answering the agent.
+    @discardableResult
+    private func forgetQuestion(_ id: String) -> Bool {
+        guard let index = questions.firstIndex(where: { $0.id == id }) else { return false }
+        let question = questions.remove(at: index)
+        deliver?(question.sessionKey, .questionResolved(id: id))
+        return true
+    }
+
+    private func agentAsked(_ asked: BridgeQuestion, reply: @escaping @Sendable (QuestionReply) -> Void) {
+        guard let sessionKey = sessionKeysByToken[asked.token] else {
+            reply(.unanswered("This question doesn't belong to a Perch session."))
+            return
+        }
+        let question = UserQuestion(sessionKey: sessionKey, providerRequestID: asked.requestID,
+                                    provider: providers[sessionKey] ?? .claudeCode,
+                                    question: asked.question, options: asked.options, createdAt: .now)
+        guard !questions.contains(where: { $0.id == question.id }) else { return }
+        questions.append(question)
+        questionResponders[question.id] = reply
+        deliver?(sessionKey, .questionAsked(question))
+        onNewQuestion?(question)
     }
 
     func pending(for sessionKey: String) -> [ApprovalRequest] { queue.pending(for: sessionKey) }
@@ -129,8 +218,14 @@ final class ApprovalCenter {
     // MARK: Claude Code (through the broker)
 
     private func claudeRequested(_ request: BridgeRequest, reply: @escaping @Sendable (BridgeDecision) -> Void) {
-        guard let sessionKey = sessionKeysByToken[request.token] else {
+        // Only Claude Code's permissions come this way; Codex's helper is there for questions alone.
+        guard let sessionKey = sessionKeysByToken[request.token], providers[sessionKey] == .claudeCode else {
             reply(.deny("This request doesn't belong to a Perch session."))
+            return
+        }
+        // Asking the user something needs no permission of its own.
+        if request.toolName == ApprovalBridgeHelper.qualifiedQuestionToolName {
+            reply(.allow)
             return
         }
         let approval = ClaudeApprovals.describe(toolName: request.toolName, inputJSON: request.inputJSON,
@@ -145,8 +240,13 @@ final class ApprovalCenter {
     }
 
     private func withdraw(token: String, requestID: String) {
-        guard let sessionKey = sessionKeysByToken[token],
-              let request = queue.pending(for: sessionKey).first(where: { $0.providerRequestID == requestID }) else { return }
+        guard let sessionKey = sessionKeysByToken[token] else { return }
+        if let question = questions(for: sessionKey).first(where: { $0.providerRequestID == requestID }) {
+            questionResponders[question.id] = nil
+            forgetQuestion(question.id)
+            return
+        }
+        guard let request = queue.pending(for: sessionKey).first(where: { $0.providerRequestID == requestID }) else { return }
         _ = queue.resolve(request.id)
         responders[request.id] = nil
         deliver?(sessionKey, .approvalResolved(id: request.id, approved: false))
@@ -159,6 +259,10 @@ final class ApprovalCenter {
             _ = queue.resolve(request.id)
             responders[request.id] = nil
             deliver?(sessionKey, .approvalResolved(id: request.id, approved: false))
+        }
+        for question in questions(for: sessionKey) {
+            questionResponders[question.id] = nil
+            forgetQuestion(question.id)
         }
     }
 
@@ -233,8 +337,11 @@ final class SessionManager {
             let launch = SessionLaunch(sessionKey: key, executable: command.path, workingDirectory: workingDirectory,
                                        environment: environment, resumeID: resumeID)
             _ = previous
-            let session = AgentProviders.makeSession(backend, capabilities: capabilities, launch: launch,
-                                                     claudeApprovals: approvals.claudeRoute(sessionKey: key))
+            let session = AgentProviders.makeSession(
+                backend, capabilities: capabilities, launch: launch,
+                claudeApprovals: backend == .claudeCode ? approvals.claudeRoute(sessionKey: key) : nil,
+                codexQuestions: backend == .codex ? approvals.codexRoute(sessionKey: key) : nil,
+                helper: backend.speaksACP ? approvals.helperRoute(sessionKey: key, provider: backend) : nil)
             entry = Live(key: key, agentID: agent.id, session: session)
             live[conversation] = entry
             session.onEvent = { [weak self] event in self?.route(event, conversation: conversation) }

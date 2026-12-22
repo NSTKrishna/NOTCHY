@@ -26,15 +26,25 @@ final class VoiceInput {
     /// How loud it is right now, 0…1, for the level bars.
     private(set) var level: Float = 0
 
-    var isListening: Bool { state == .listening || state == .starting }
+    /// Listening for words to act on. While it only watches for an interruption it is not.
+    var isListening: Bool { isHearing && !watching }
+    /// The microphone is on, or about to be.
+    var isHearing: Bool { state == .listening || state == .starting }
+    /// The microphone is on only to notice the user talking over Perch's voice: nothing times
+    /// out, and what is heard is acted on only once `takeFloor()` makes it ordinary listening.
+    private(set) var watching = false
+    /// Whether to take Perch's own voice out of what is heard. For calls; set before listening.
+    @ObservationIgnored var wantsEchoCancelling = false
 
     /// Receives the transcript as it grows, and once more when listening ends.
     @ObservationIgnored var onTranscript: ((String) -> Void)?
     /// Called once when listening ends: with what was heard, and whether it was cancelled.
     @ObservationIgnored var onFinish: ((_ transcript: String, _ cancelled: Bool) -> Void)?
+    /// Called when listening can't start: no permission, no recogniser, no microphone.
+    @ObservationIgnored var onProblem: (() -> Void)?
     @ObservationIgnored private var cancelled = false
 
-    @ObservationIgnored private let engine = AVAudioEngine()
+    @ObservationIgnored private let audio: CallAudio
     @ObservationIgnored private var request: SFSpeechAudioBufferRecognitionRequest?
     @ObservationIgnored private var task: SFSpeechRecognitionTask?
     @ObservationIgnored private var silence: Task<Void, Never>?
@@ -43,50 +53,68 @@ final class VoiceInput {
     /// After speech, this long without a new word ends listening.
     private static let pause: TimeInterval = 2.2
 
+    init(audio: CallAudio = .shared) {
+        self.audio = audio
+    }
+
     func toggle() {
         isListening ? stop() : start()
     }
 
-    func start() {
-        guard !isListening else { return }
+    func start(watching: Bool = false) {
+        guard !isHearing else { return }
         transcript = ""
         cancelled = false
+        self.watching = watching
         state = .starting
         Task { @MainActor in
             let permitted = await Self.permitted()
             guard state == .starting else { return } // Cancelled while macOS was asking.
             guard permitted else {
                 state = .unavailable("Perch needs microphone and speech recognition access. Turn them on in System Settings → Privacy & Security.")
+                onProblem?()
                 return
             }
             guard let recognizer = SFSpeechRecognizer(locale: .current) ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US")),
                   recognizer.isAvailable else {
                 state = .unavailable("Speech recognition isn't available right now.")
+                onProblem?()
                 return
             }
             do {
                 try begin(with: recognizer)
                 state = .listening
             } catch {
+                onFinish = nil // It never listened: there is nothing to act on.
                 finish()
                 state = .unavailable("Couldn't start the microphone: \(error.localizedDescription)")
+                onProblem?()
             }
         }
     }
 
     /// Stops listening and keeps what was heard.
     func stop() {
-        guard isListening else { return }
+        guard isHearing else { return }
         request?.endAudio()
         finish()
     }
 
     /// Stops listening without acting on it (what was heard stays in the message).
     func cancel() {
-        guard isListening else { return }
+        guard isHearing else { return }
         cancelled = true
         request?.endAudio()
         finish()
+    }
+
+    /// The user talked over Perch's voice: what was watching becomes ordinary listening, keeping
+    /// the words that did it.
+    func takeFloor() {
+        guard isHearing, watching else { return }
+        watching = false
+        lastHeard = .now
+        if !transcript.isEmpty { onTranscript?(transcript) }
     }
 
     /// Clears a message about missing permission.
@@ -103,20 +131,23 @@ final class VoiceInput {
         if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
         self.request = request
 
-        let input = engine.inputNode
+        audio.setEchoCancelling(wantsEchoCancelling)
+        let input = audio.engine.inputNode
         let format = input.outputFormat(forBus: 0)
         // No microphone at all (a Mac mini, say): tapping it would raise an exception.
         guard format.sampleRate > 0, format.channelCount > 0 else { throw VoiceError.noMicrophone }
         nonisolated(unsafe) let feed = request
+        // With voice processing the microphone can come as several channels; the voice is the first.
+        let firstChannelOnly = audio.cancelsEcho
         input.removeTap(onBus: 0)
         // Called on the audio thread, hence `@Sendable`: see `permitted()`.
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { @Sendable [weak self] buffer, _ in
-            feed.append(buffer)
+            feed.append(firstChannelOnly ? Self.firstChannel(of: buffer) : buffer)
             let level = Self.level(of: buffer)
             Task { @MainActor [weak self] in self?.level = level }
         }
-        engine.prepare()
-        try engine.start()
+        audio.micOn = true
+        try audio.run()
 
         lastHeard = .now
         task = recognizer.recognitionTask(with: request) { @Sendable [weak self] result, error in
@@ -124,7 +155,7 @@ final class VoiceInput {
             let isFinal = result?.isFinal ?? false
             let failed = error != nil
             Task { @MainActor [weak self] in
-                guard let self, self.isListening else { return }
+                guard let self, self.isHearing else { return }
                 if let text, text != self.transcript {
                     self.transcript = text
                     self.lastHeard = .now
@@ -136,8 +167,12 @@ final class VoiceInput {
 
         // Ends on its own once you stop talking (or if nothing is said at all for a while).
         silence = Task { @MainActor [weak self] in
-            while let self, self.isListening {
+            while let self, self.isHearing {
                 try? await Task.sleep(for: .milliseconds(300))
+                if self.watching {
+                    self.lastHeard = .now
+                    continue
+                }
                 let quiet = Date.now.timeIntervalSince(self.lastHeard)
                 if (!self.transcript.isEmpty && quiet > Self.pause) || quiet > 8 {
                     self.stop()
@@ -149,15 +184,18 @@ final class VoiceInput {
     private func finish() {
         silence?.cancel()
         silence = nil
-        if engine.isRunning { engine.stop() }
-        engine.inputNode.removeTap(onBus: 0)
+        if audio.micOn {
+            audio.engine.inputNode.removeTap(onBus: 0)
+            audio.micOn = false
+        }
         task?.finish()
         task = nil
         request = nil
         level = 0
-        let wasListening = isListening
+        let wasListening = isHearing
         if !transcript.isEmpty { onTranscript?(transcript) }
-        if isListening { state = .idle }
+        if isHearing { state = .idle }
+        watching = false
         if wasListening {
             let finished = onFinish
             onFinish = nil
@@ -177,6 +215,17 @@ final class VoiceInput {
         }
         guard speech else { return false }
         return await AVCaptureDevice.requestAccess(for: .audio)
+    }
+
+    /// The first channel of a buffer, as a buffer of its own.
+    nonisolated private static func firstChannel(of buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer {
+        guard buffer.format.channelCount > 1, let source = buffer.floatChannelData,
+              let format = AVAudioFormat(standardFormatWithSampleRate: buffer.format.sampleRate, channels: 1),
+              let copy = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: buffer.frameLength),
+              let target = copy.floatChannelData else { return buffer }
+        copy.frameLength = buffer.frameLength
+        target[0].update(from: source[0], count: Int(buffer.frameLength))
+        return copy
     }
 
     /// Loudness of a buffer, 0…1, from its RMS on a decibel scale.

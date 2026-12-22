@@ -105,6 +105,10 @@ final class NotchWindowController {
             guard let self else { return }
             Haptics.play(self.settings)
         }
+        chat.runtime.approvals.onNewQuestion = { [weak self] _ in
+            guard let self else { return }
+            Haptics.play(self.settings)
+        }
         chat.onAttached = { [weak self] in
             guard let self else { return }
             Haptics.play(self.settings)
