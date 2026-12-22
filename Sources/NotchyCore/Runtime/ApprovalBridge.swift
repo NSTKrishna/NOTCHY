@@ -22,6 +22,14 @@ public struct BridgeDecision: Sendable, Equatable {
     public static func deny(_ message: String) -> BridgeDecision { BridgeDecision(allow: false, message: message) }
 }
 
+/// A question from an agent for the user, as NOTCHY's helper forwards it (the `ask_user` tool).
+public struct BridgeQuestion: Sendable, Equatable {
+    public let token: String
+    public let requestID: String
+    public let question: String
+    public let options: [String]
+}
+
 // MARK: - Broker (in NOTCHY)
 
 /// Receives permission requests from NOTCHY's helper processes over a Unix-domain socket and
@@ -35,7 +43,9 @@ public final class ApprovalBroker: @unchecked Sendable {
     public let socketPath: String
     /// A request arrived. Call the reply closure exactly once with the decision.
     public var onRequest: (@Sendable (BridgeRequest, @escaping @Sendable (BridgeDecision) -> Void) -> Void)?
-    /// The helper withdrew a request (Claude cancelled the tool call).
+    /// A question arrived. Call the reply closure exactly once with the user's answer.
+    public var onQuestion: (@Sendable (BridgeQuestion, @escaping @Sendable (QuestionReply) -> Void) -> Void)?
+    /// The helper withdrew a request or a question (Claude cancelled the tool call).
     public var onWithdraw: (@Sendable (_ token: String, _ requestID: String) -> Void)?
     /// A helper went away; any of its open requests are void.
     public var onDisconnect: (@Sendable (_ token: String) -> Void)?
@@ -157,10 +167,32 @@ public final class ApprovalBroker: @unchecked Sendable {
                     self?.send(reply, to: fd)
                 }
             }
+        case "question":
+            let question = BridgeQuestion(token: token, requestID: requestID,
+                                          question: message["question"] as? String ?? "",
+                                          options: message["options"] as? [String] ?? [])
+            let fd = connection.fd
+            guard let onQuestion else {
+                send(Self.answerMessage(requestID, .unanswered("Perch isn't taking questions right now.")), to: fd)
+                return
+            }
+            let once = OnceFlag()
+            let queue = self.queue
+            onQuestion(question) { [weak self] reply in
+                guard once.claim() else { return }
+                queue.async { [weak self] in self?.send(Self.answerMessage(requestID, reply), to: fd) }
+            }
         case "withdraw":
             onWithdraw?(token, requestID)
         default:
             break
+        }
+    }
+
+    private static func answerMessage(_ requestID: String, _ reply: QuestionReply) -> [String: Any] {
+        switch reply {
+        case let .answer(text): ["type": "answer", "requestID": requestID, "answer": text]
+        case let .unanswered(reason): ["type": "answer", "requestID": requestID, "message": reason]
         }
     }
 
@@ -215,11 +247,16 @@ private final class OnceFlag: @unchecked Sendable {
 /// to the broker in the running NOTCHY, waits for the user, and answers Claude with
 /// `{"behavior":"allow","updatedInput":…}` or `{"behavior":"deny","message":…}`.
 ///
-/// It fails closed: if NOTCHY can't be reached, every request is denied.
+/// It also offers `ask_user`, which any agent may call to put a question to the user; the
+/// answer comes back as the tool's result.
+///
+/// It fails closed: if NOTCHY can't be reached, every request is denied and no question is asked.
 public enum ApprovalBridgeHelper {
     public static let serverName = "notchy"
     public static let toolName = "approve"
     public static var qualifiedToolName: String { "mcp__\(serverName)__\(toolName)" }
+    /// Claude Code's name for the `ask_user` tool.
+    public static var qualifiedQuestionToolName: String { "mcp__\(serverName)__\(AskUserTool.name)" }
     public static let launchFlag = "--notchy-approval-bridge"
     public static let tokenVariable = "NOTCHY_APPROVAL_TOKEN"
 
@@ -251,6 +288,29 @@ public enum ApprovalBridgeHelper {
         return String(decoding: data, as: UTF8.self)
     }
 
+    /// The `-c` value that makes Codex start the helper for one session, as an MCP server of its own.
+    ///
+    /// - The session token isn't in it, so it stays off the command line: Codex hands it on from
+    ///   its own environment (`env_vars`), where the session puts it.
+    /// - Asking the user something needs no approval of its own (`default_tools_approval_mode`).
+    /// - A question may wait a long time for its answer, so the tool's time limit is a day, not
+    ///   Codex's usual minute.
+    ///
+    /// Checked against Codex 0.171: the server starts, lists its tools, and gets the token.
+    public static func codexConfigOverride(helperExecutable: String, socketPath: String) -> String {
+        let toml = { (text: String) -> String in
+            // A JSON string is a valid TOML basic string, once slashes are left alone.
+            let data = try? JSONSerialization.data(withJSONObject: text, options: [.fragmentsAllowed, .withoutEscapingSlashes])
+            return data.map { String(decoding: $0, as: UTF8.self) } ?? "\"\""
+        }
+        return "mcp_servers.\(serverName)={command=\(toml(helperExecutable)), args=[\(toml(launchFlag)), \(toml(socketPath))], "
+            + "env_vars=[\(toml(tokenVariable))], default_tools_approval_mode=\"approve\", "
+            + "startup_timeout_sec=20, tool_timeout_sec=\(codexToolTimeout)}"
+    }
+
+    /// How long Codex lets a question wait, in seconds.
+    public static let codexToolTimeout = 86_400
+
     /// Runs the helper until Claude closes its input. Returns the exit status.
     @discardableResult
     public static func run(input: FileHandle, output: FileHandle, socketPath: String, token: String) -> Int32 {
@@ -258,8 +318,18 @@ public enum ApprovalBridgeHelper {
         let writer = LineWriter(output)
         let link = BrokerLink(socketPath: socketPath)
         let connected = link.connect()
-        link.onDecision = { requestID, decision in
-            writer.write(toolResult(id: requestID, decision: decision))
+        link.onReply = { requestID, call, reply in
+            switch call {
+            case let .approval(input):
+                let decision = reply.map {
+                    BridgeDecisionWithInput(allow: $0["allow"] as? Bool ?? false, message: $0["message"] as? String, input: input)
+                } ?? BridgeDecisionWithInput(allow: false, message: "Perch quit before you decided.", input: nil)
+                writer.write(toolResult(id: requestID, decision: decision))
+            case .question:
+                let answer: QuestionReply = (reply?["answer"] as? String).map { .answer($0) }
+                    ?? .unanswered(reply?["message"] as? String ?? "Perch quit before the question was answered.")
+                writer.write(textResult(id: requestID, text: AskUserTool.resultText(answer)))
+            }
         }
 
         var buffer = Data()
@@ -299,11 +369,31 @@ public enum ApprovalBridgeHelper {
                                 "properties": ["tool_name": ["type": "string"], "input": ["type": "object"],
                                                "tool_use_id": ["type": "string"]],
                                 "required": ["tool_name", "input"]],
+            ], [
+                "name": AskUserTool.name,
+                "description": AskUserTool.description,
+                "inputSchema": AskUserTool.inputSchema,
+                // It changes nothing and reaches nobody but the user, which agents may ask about.
+                "annotations": ["readOnlyHint": true, "destructiveHint": false, "openWorldHint": false],
             ]]]]]
         case "tools/call":
             guard let id else { return [] }
             let requestID = "\(id)"
-            let arguments = (message["params"] as? [String: Any])?["arguments"] as? [String: Any] ?? [:]
+            let params = message["params"] as? [String: Any] ?? [:]
+            let arguments = params["arguments"] as? [String: Any] ?? [:]
+            if params["name"] as? String == AskUserTool.name {
+                let question = (arguments["question"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !question.isEmpty else {
+                    return [textResult(id: requestID, text: "ask_user needs a question.", isError: true)]
+                }
+                guard connected else {
+                    return [textResult(id: requestID, text: AskUserTool.resultText(.unanswered("Perch isn't running, so nobody could be asked.")))]
+                }
+                link.send(["type": "question", "token": token, "requestID": requestID, "question": question,
+                           "options": AskUserTool.options(from: arguments["options"])],
+                          requestID: requestID, call: .question)
+                return []
+            }
             guard connected else {
                 return [toolResult(id: requestID, decision: .deny("Perch isn't running, so this was denied."))]
             }
@@ -312,7 +402,7 @@ public enum ApprovalBridgeHelper {
             link.send(["type": "request", "token": token, "requestID": requestID,
                        "toolName": arguments["tool_name"] as? String ?? "a tool",
                        "input": inputJSON, "toolUseID": arguments["tool_use_id"] as? String ?? ""],
-                      requestID: requestID, input: input)
+                      requestID: requestID, call: .approval(input: input))
             return []
         case "notifications/cancelled":
             if let requestID = (message["params"] as? [String: Any])?["requestId"] {
@@ -333,7 +423,14 @@ public enum ApprovalBridgeHelper {
             ? ["behavior": "allow", "updatedInput": decision.input ?? [String: Any]()]
             : ["behavior": "deny", "message": decision.message ?? "Denied in Perch."]
         let text = (try? JSONSerialization.data(withJSONObject: payload)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
-        return ["jsonrpc": "2.0", "id": Int(id).map { $0 as Any } ?? id, "result": ["content": [["type": "text", "text": text]]]]
+        return textResult(id: id, text: text)
+    }
+
+    /// An MCP tool result holding plain text.
+    static func textResult(id: String, text: String, isError: Bool = false) -> [String: Any] {
+        var result: [String: Any] = ["content": [["type": "text", "text": text]]]
+        if isError { result["isError"] = true }
+        return ["jsonrpc": "2.0", "id": Int(id).map { $0 as Any } ?? id, "result": result]
     }
 
     static func toolResult(id: String, decision: BridgeDecision) -> [String: Any] {
@@ -353,8 +450,16 @@ final class BrokerLink: @unchecked Sendable {
     private let socketPath: String
     private var fd: Int32 = -1
     private let lock = NSLock()
-    private var inputs: [String: Any] = [:]
-    var onDecision: ((String, BridgeDecisionWithInput) -> Void)?
+    /// A tool call waiting for the user.
+    enum Call {
+        /// A permission request, with the input an approval hands back unchanged.
+        case approval(input: Any)
+        case question
+    }
+
+    private var calls: [String: Call] = [:]
+    /// The broker's reply to a waiting call, or `nil` when NOTCHY went away before replying.
+    var onReply: ((_ requestID: String, Call, _ reply: [String: Any]?) -> Void)?
 
     init(socketPath: String) { self.socketPath = socketPath }
 
@@ -374,13 +479,13 @@ final class BrokerLink: @unchecked Sendable {
         return true
     }
 
-    func send(_ message: [String: Any], requestID: String, input: Any) {
-        lock.withLock { inputs[requestID] = input }
+    func send(_ message: [String: Any], requestID: String, call: Call) {
+        lock.withLock { calls[requestID] = call }
         write(message)
     }
 
     func withdraw(requestID: String, token: String) {
-        lock.withLock { inputs[requestID] = nil }
+        lock.withLock { calls[requestID] = nil }
         write(["type": "withdraw", "token": token, "requestID": requestID])
     }
 
@@ -407,17 +512,14 @@ final class BrokerLink: @unchecked Sendable {
                 buffer.removeSubrange(buffer.startIndex...newline)
                 guard let message = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
                       let requestID = message["requestID"] as? String else { continue }
-                let input = lock.withLock { inputs.removeValue(forKey: requestID) }
-                guard let input else { continue } // Withdrawn, or answered already.
-                onDecision?(requestID, BridgeDecisionWithInput(allow: message["allow"] as? Bool ?? false,
-                                                               message: message["message"] as? String, input: input))
+                let call = lock.withLock { calls.removeValue(forKey: requestID) }
+                guard let call else { continue } // Withdrawn, or answered already.
+                onReply?(requestID, call, message)
             }
         }
         // NOTCHY went away: deny whatever is still waiting, so Claude never hangs.
-        let open = lock.withLock { () -> [String] in defer { inputs.removeAll() }; return Array(inputs.keys) }
-        for requestID in open {
-            onDecision?(requestID, BridgeDecisionWithInput(allow: false, message: "Perch quit before you decided.", input: nil))
-        }
+        let open = lock.withLock { () -> [String: Call] in defer { calls.removeAll() }; return calls }
+        for (requestID, call) in open { onReply?(requestID, call, nil) }
     }
 }
 

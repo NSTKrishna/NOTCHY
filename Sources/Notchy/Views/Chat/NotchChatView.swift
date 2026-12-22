@@ -133,8 +133,13 @@ private struct Composer: View {
             if let request = chat.currentApprovals.first {
                 ApprovalCard(request: request, position: 1, total: chat.currentApprovals.count, chat: chat, settings: settings)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
+            } else if let question = chat.currentQuestion {
+                QuestionCard(question: question, chat: chat)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
             } else if let elsewhere = chat.pendingApprovals.first {
                 OtherSessionApprovals(count: chat.pendingApprovals.count) { chat.showConversation(for: elsewhere) }
+            } else if let elsewhere = chat.pendingQuestions.first {
+                OtherSessionApprovals(questions: chat.pendingQuestions.count) { chat.showConversation(for: elsewhere) }
             }
             if let notice = chat.notice {
                 NoticePill(notice: notice)
@@ -146,8 +151,13 @@ private struct Composer: View {
                 VoiceProblem(text: problem) { chat.voice.dismissProblem() }
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
+            if let stage = chat.call?.stage {
+                CallBar(stage: stage, level: chat.voice.level, talk: { chat.callTalk() }, end: { chat.endCall() })
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
             InputBar(chat: chat, settings: settings, focusRequest: focusRequest, dismiss: dismiss)
         }
+        .animation(.smooth(duration: 0.2), value: chat.call != nil)
     }
 }
 
@@ -165,6 +175,7 @@ private struct InputBar: View {
 
     private var placeholder: String {
         if chat.voice.isListening { return "Listening…" }
+        if chat.currentQuestion != nil { return "Type your answer…" }
         // A session still running elsewhere: the message joins it there.
         if let live = chat.currentOutsideSession { return "Message this \(live.host.map { $0 + " " } ?? "")session…" }
         if !chat.attachments.isEmpty { return "Add a message, or just send" }
@@ -213,6 +224,11 @@ private struct InputBar: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             AutoApproveButton(settings: settings)
+            if chat.call == nil {
+                BareIconButton(systemImage: "phone", help: "Start a call: talk to the agent and hear its questions and replies") {
+                    chat.startCall()
+                }
+            }
             VoiceButton(voice: chat.voice) { chat.toggleVoice() }
             BareIconButton(systemImage: "plus", help: "Attach files") { chat.chooseAttachments() }
             SendButton(chat: chat)
@@ -231,8 +247,9 @@ private struct SendButton: View {
     @StateObject private var hover = HoverState()
 
     var body: some View {
-        let running = chat.isRunning
-        let active = running || chat.canSend
+        // With an answer typed for the agent's question, the button sends it; otherwise it stops the turn.
+        let running = chat.isRunning && !chat.canAnswer
+        let active = running || chat.canSend || chat.canAnswer
         Button {
             running ? chat.stop() : chat.send()
         } label: {
@@ -409,6 +426,94 @@ private struct VoiceButton: View {
 
     /// Each bar's share of the level, so they don't move as one.
     private static let shape: [CGFloat] = [0.55, 1, 0.8, 0.45]
+}
+
+/// The call under way: whose turn it is, a way to take the floor, and a way to hang up.
+private struct CallBar: View {
+    @Environment(\.notchTheme) private var theme
+    let stage: CallFlow.Stage
+    let level: Float
+    let talk: () -> Void
+    let end: () -> Void
+    @StateObject private var hover = HoverState()
+
+    private static let red = Color(red: 0.96, green: 0.33, blue: 0.31)
+
+    private var symbol: String {
+        switch stage {
+        case .listening: "waveform"
+        case .working: "ellipsis"
+        case .speaking: "speaker.wave.2.fill"
+        case .onHold: "pause.fill"
+        }
+    }
+
+    private var title: String {
+        switch stage {
+        case .listening: "Listening…"
+        case .working: "Working…"
+        case .speaking: "Speaking"
+        case .onHold: "On hold"
+        }
+    }
+
+    /// What a click on the bar does, if anything.
+    private var hint: String? {
+        switch stage {
+        case .listening: "Click to send now"
+        case .working: nil
+        case .speaking: "Click to interrupt"
+        case .onHold: "Click to talk"
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button(action: talk) {
+                HStack(spacing: 8) {
+                    Image(systemName: symbol)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(theme.accent)
+                        .frame(width: 18)
+                        // The waveform swells with your voice while it listens.
+                        .scaleEffect(stage == .listening ? 1 + CGFloat(level) * 0.35 : 1)
+                        .animation(.easeOut(duration: 0.08), value: level)
+                    Text(title)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(theme.primaryText)
+                    if let hint {
+                        Text(hint)
+                            .font(.system(size: 11))
+                            .foregroundStyle(hover.isHovering ? theme.secondaryText : theme.tertiaryText)
+                    }
+                    Spacer(minLength: 8)
+                }
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(hint == nil)
+            .onHover { hover.isHovering = $0 }
+
+            Button(action: end) {
+                Label("End", systemImage: "phone.down.fill")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10)
+                    .frame(height: 24)
+                    .background(Capsule().fill(Self.red))
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .help("End the call")
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 6)
+        .frame(height: 34)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(theme.surface))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.accent.opacity(0.3)))
+        .animation(.smooth(duration: 0.2), value: stage)
+    }
 }
 
 /// Shown when the mic can't listen: what's missing, and a way to fix it.

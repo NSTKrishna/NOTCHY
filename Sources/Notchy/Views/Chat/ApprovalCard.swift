@@ -61,7 +61,7 @@ struct ApprovalCard: View {
             }
 
             HStack(spacing: 8) {
-                Text(request.provider == .claudeCode ? "Claude Code is waiting" : "Codex is waiting")
+                Text("\(request.provider.displayName) is waiting")
                     .font(.system(size: 11))
                     .foregroundStyle(theme.tertiaryText)
                 Spacer(minLength: 8)
@@ -92,21 +92,31 @@ struct ApprovalCard: View {
     }
 }
 
-/// A line for approvals waiting in conversations other than the one on screen.
+/// A line for approvals or questions waiting in conversations other than the one on screen.
 struct OtherSessionApprovals: View {
     @Environment(\.notchTheme) private var theme
-    let count: Int
+    let text: String
     let show: () -> Void
+
+    init(count: Int, show: @escaping () -> Void) {
+        text = count == 1 ? "An approval is waiting in another session" : "\(count) approvals are waiting in other sessions"
+        self.show = show
+    }
+
+    init(questions count: Int, show: @escaping () -> Void) {
+        text = count == 1 ? "A question is waiting in another session" : "\(count) questions are waiting in other sessions"
+        self.show = show
+    }
 
     var body: some View {
         Button(action: show) {
             HStack(spacing: 8) {
                 Circle().fill(Color(red: 1.0, green: 0.76, blue: 0.28)).frame(width: 7, height: 7)
-                Text(count == 1 ? "An approval is waiting in another session" : "\(count) approvals are waiting in other sessions")
+                Text(text)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(theme.primaryText)
                 Spacer()
-                Text("Review").font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.accent)
+                Text("Show").font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.accent)
             }
             .padding(.horizontal, 12)
             .frame(height: 34)
@@ -117,7 +127,7 @@ struct OtherSessionApprovals: View {
     }
 }
 
-private struct ApprovalButton: View {
+struct ApprovalButton: View {
     enum Style { case primary, quiet }
     @Environment(\.notchTheme) private var theme
     let title: String

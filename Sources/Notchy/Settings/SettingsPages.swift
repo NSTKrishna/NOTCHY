@@ -80,12 +80,21 @@ struct SimpleSettings: View {
 
     /// Set once, if ever.
     private var more: some View {
-        SettingsCard {
+        // Only with the neural voice installed: the system voice is chosen in System Settings.
+        let voices = KokoroVoice.voices
+        return SettingsCard {
             SettingsRow(title: "Theme") {
                 SettingsMenu(options: ThemeChoice.all, selection: themeChoice) { $0.name }
             }
             SettingsRow(title: "Display") {
                 SettingsMenu(options: NotchSettings.DisplayChoice.allCases, selection: $settings.display) { $0.title }
+            }
+            if !voices.isEmpty {
+                SettingsRow(title: "Call voice", subtitle: voices.count == 1 ? "More with scripts/get-voice.sh --voices" : nil) {
+                    SettingsMenu(options: voices, selection: Binding(
+                        get: { CallVoice.chosen(settings.callVoice, from: voices) },
+                        set: { settings.callVoice = $0.id })) { $0.name }
+                }
             }
             SettingsToggle(title: "Show work in the closed notch", isOn: $settings.showActivityWhileClosed)
             SettingsToggle(title: "Follow sessions in other apps", isOn: $settings.followOutsideSessions)

@@ -25,14 +25,16 @@ public struct CodexAppServerMapper {
     public static let sandbox = "read-only"
     public static let approvalPolicy = "on-request"
 
-    public static func threadStartParams(cwd: String, model: String?) -> [String: Any] {
+    /// - Parameter instructions: added to Codex's own, as its developer instructions.
+    public static func threadStartParams(cwd: String, model: String?, instructions: String? = nil) -> [String: Any] {
         var params: [String: Any] = ["cwd": cwd, "sandbox": sandbox, "approvalPolicy": approvalPolicy]
         if let model { params["model"] = model }
+        if let instructions { params["developerInstructions"] = instructions }
         return params
     }
 
-    public static func threadResumeParams(threadID: String, cwd: String, model: String?) -> [String: Any] {
-        var params = threadStartParams(cwd: cwd, model: model)
+    public static func threadResumeParams(threadID: String, cwd: String, model: String?, instructions: String? = nil) -> [String: Any] {
+        var params = threadStartParams(cwd: cwd, model: model, instructions: instructions)
         params["threadId"] = threadID
         params["excludeTurns"] = true
         return params
@@ -82,6 +84,9 @@ public struct CodexAppServerMapper {
             case "webSearch":
                 return [.stepStarted(id: id, title: "Searching the web for " + Self.quoted(item["query"] as? String), kind: .web)]
             case "mcpToolCall", "dynamicToolCall":
+                if item["server"] as? String == ApprovalBridgeHelper.serverName, item["tool"] as? String == AskUserTool.name {
+                    return [.stepStarted(id: id, title: "Asking you a question", kind: .other)]
+                }
                 let name = [item["server"] as? String, item["tool"] as? String].compactMap { $0 }.joined(separator: " · ")
                 return [.stepStarted(id: id, title: "Using " + (name.isEmpty ? "a tool" : name), kind: .other)]
             default:

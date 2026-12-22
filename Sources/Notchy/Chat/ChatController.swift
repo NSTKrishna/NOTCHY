@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import SwiftUI
 import Observation
 import UniformTypeIdentifiers
@@ -87,6 +88,25 @@ final class ChatController {
     let voice = VoiceInput()
     /// ⌃⌥V couldn't be registered (another app owns it).
     var voiceShortcutTaken = false
+    /// Reads the agent's questions and replies aloud during a call.
+    let speech = SpeechOutput()
+    /// The call under way with the conversation on screen, if there is one.
+    private(set) var call: CallFlow?
+    /// The reply of the turn under way, said sentence by sentence as it arrives.
+    @ObservationIgnored private var spoken = SpokenStream()
+    @ObservationIgnored private var spokenTurnID: String?
+    /// What Perch says for itself in a call: that it heard, what the agent is doing, that it is still at it.
+    @ObservationIgnored private var narration = CallNarration()
+    /// A small model that puts things into words, for a call with Claude Code. See `startNarrator()`.
+    @ObservationIgnored private var narrator: ClaudeNarrator?
+    @ObservationIgnored private var narrationClock: Task<Void, Never>?
+    /// On unless turned off: `defaults write dev.notchy.Notchy callNarrator -bool false`.
+    private static var narratorOn: Bool { UserDefaults.standard.object(forKey: "callNarrator") as? Bool ?? true }
+    /// What is being said right now, to tell the user's voice from Perch's own coming back.
+    @ObservationIgnored private var beingSaid = ""
+    /// Talking over Perch's voice interrupts it. On unless turned off:
+    /// `defaults write dev.notchy.Notchy callBargeIn -bool false`.
+    private static var bargeIn: Bool { UserDefaults.standard.object(forKey: "callBargeIn") as? Bool ?? true }
 
     private let store: AgentStore
     let library = SessionLibrary()
@@ -205,6 +225,7 @@ final class ChatController {
     /// The mic: starts listening (what's said joins whatever is typed already) or stops. Stopping a
     /// voice command from the mic keeps the words without sending them.
     func toggleVoice() {
+        if call != nil { return callTalk() }
         if voice.isListening {
             voice.cancel()
             return
@@ -215,6 +236,7 @@ final class ChatController {
     /// ⌃⌥V from anywhere: listen, then send what was said as soon as you stop talking. Pressing it
     /// again while listening sends straight away.
     func voiceCommand() {
+        if call != nil { return callTalk() }
         if voice.isListening {
             voice.stop()
             return
@@ -233,6 +255,220 @@ final class ChatController {
             self.send()
         } : nil
         voice.start()
+    }
+
+    // MARK: - Call
+
+    /// A call with the agent in the conversation on screen: say what you want, it works, it reads
+    /// out its questions and the gist of its replies, and listens again. Typing and the buttons
+    /// work as ever while it's on.
+    func toggleCall() {
+        call == nil ? startCall() : endCall()
+    }
+
+    func startCall() {
+        guard call == nil, agent != nil else { return }
+        voice.cancel()
+        let hears = Self.bargeIn && !Self.dryCall
+        var flow = CallFlow(hearsInterruptions: hears)
+        voice.wantsEchoCancelling = hears
+        // Before anything is said, if the microphone is already allowed; else when it first listens.
+        if hears, AVCaptureDevice.authorizationStatus(for: .audio) == .authorized { CallAudio.shared.setEchoCancelling(true) }
+        speech.warmUp()
+        narration = CallNarration()
+        if isRunning { narration.turnBegan(at: .now) }
+        startNarrator()
+        narrationClock = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                self?.narrationTick()
+            }
+        }
+        // A reply already under way is picked up at its next block of text, not mid-sentence.
+        spokenTurnID = isRunning ? currentID.flatMap(index(of:)).flatMap { conversations[$0].turns.last?.id } : nil
+        spoken = SpokenStream(joiningMidTurn: true)
+        let effects = flow.start(question: currentQuestion.map(SpokenText.question), working: isRunning)
+        call = flow
+        perform(effects)
+    }
+
+    func endCall() {
+        guard call != nil else { return }
+        call = nil
+        speech.stop()
+        stopListeningQuietly()
+        voice.wantsEchoCancelling = false
+        CallAudio.shared.setEchoCancelling(false)
+        narrationClock?.cancel()
+        narrationClock = nil
+        narrator?.close()
+        narrator = nil
+    }
+
+    /// The user wants the floor: stops the speech and listens, or sends what was said so far.
+    func callTalk() {
+        drive(.talk)
+    }
+
+    /// Says a part of the reply while the agent goes on working.
+    private func sayMeanwhile(_ text: String?) {
+        if let text { drive(.saying(text)) }
+    }
+
+    /// The stream for the turn that is speaking: a new turn starts a new one.
+    private func followSpoken(_ turnID: String) {
+        guard spokenTurnID != turnID else { return }
+        spokenTurnID = turnID
+        spoken = SpokenStream()
+        narration.turnBegan(at: .now)
+    }
+
+    // MARK: - Narrator
+
+    /// The narrator's model runs through the same CLI as the conversation's agent, so what it is
+    /// shown goes nowhere the conversation doesn't already go. Only Claude Code has a small model
+    /// that starts fast enough; with another agent Perch still says what needs no model.
+    private func startNarrator() {
+        guard Self.narratorOn, narrator == nil, let agent, AgentChatBackend(agentID: agent.id) == .claudeCode,
+              let command = agent.commandLine else { return }
+        var environment = ProcessInfo.processInfo.environment
+        environment["PATH"] = store.searchPath.joined(separator: ":")
+        environment["NO_COLOR"] = "1"
+        let narrator = ClaudeNarrator(executable: command.path, environment: environment)
+        narrator.warmUp()
+        self.narrator = narrator
+    }
+
+    /// While the agent works and nothing is said for a while, says that it is still working.
+    private func narrationTick() {
+        guard Self.narratorOn, call?.stage == .working, isRunning, latestTurn?.phase != .waitingForApproval,
+              let line = narration.tick(at: .now) else { return }
+        drive(.saying(line))
+    }
+
+    /// What was said to Perch isn't for the agent: it leaves the message, unless more was typed since.
+    private func forget(_ heard: String) {
+        if draft.trimmingCharacters(in: .whitespacesAndNewlines) == heard { draft = "" }
+    }
+
+    /// The user talked over the agent at work, and what they said can't be sent while it runs.
+    /// Finds out what they want: to know how it is going, to stop it, or to add something for later.
+    private func interject() {
+        let heard = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !heard.isEmpty, let turn = latestTurn else { return }
+        let work = turn.steps.suffix(8).map { $0.state == .running ? $0.title : $0.pastTitle } + [String(turn.text.suffix(300))]
+        Task { @MainActor [weak self] in
+            var action = Interjection.guess(heard)
+            if let narrator = self?.narrator,
+               let reply = await narrator.ask(NarratorPrompts.interjection(heard: heard, task: turn.prompt, work: work), timeout: .seconds(4)) {
+                action = NarratorPrompts.interjection(from: reply)
+            }
+            // Only if it is still that turn, still running.
+            guard let self, self.call != nil, self.isRunning, let now = self.latestTurn, now.id == turn.id else { return }
+            switch action {
+            case let .status(text):
+                self.forget(heard)
+                self.drive(.saying(text ?? CallNarration.status(of: now)))
+            case .stop:
+                self.forget(heard)
+                self.stop()
+            case .hold:
+                self.drive(.saying(Interjection.heldLine))
+            }
+        }
+    }
+
+    private func drive(_ event: CallFlow.Event) {
+        guard var flow = call else { return }
+        let effects = flow.handle(event)
+        call = flow
+        perform(effects)
+    }
+
+    /// Development aid: `NOTCHY_CALL=dry` starts a call with the prompt from `NOTCHY_SEND` that
+    /// never opens the microphone and writes what it does to standard error.
+    private static let dryCall = ProcessInfo.processInfo.environment["NOTCHY_CALL"] == "dry"
+
+    private func perform(_ effects: [CallFlow.Effect]) {
+        if Self.dryCall {
+            FileHandle.standardError.write(Data("call: \(effects) → \(call.map { "\($0.stage)" } ?? "ended")\n".utf8))
+        }
+        for effect in effects {
+            switch effect {
+            case .listen:
+                listenInCall()
+            case .watch:
+                watchInCall()
+            case .finishListening:
+                voice.stop()
+            case .cancelListening:
+                stopListeningQuietly()
+            case let .speak(text):
+                beingSaid = speech.isSpeaking ? beingSaid + " " + text : text
+                narration.said(at: .now)
+                speech.speak(text) { [weak self] in
+                    self?.narration.said(at: .now)
+                    self?.drive(.spoke)
+                }
+            case .stopSpeaking:
+                speech.stop()
+            case .submit:
+                // Said over the agent at work: it can't be sent now.
+                if isRunning, currentQuestion == nil {
+                    interject()
+                    continue
+                }
+                send()
+                // Nothing went out (no agent, say): say so, so the call doesn't wait for a reply that isn't coming.
+                if !isRunning {
+                    drive(.turnEnded("That couldn't be sent."))
+                } else if Self.narratorOn {
+                    drive(.saying(narration.acknowledgement())) // Heard: the agent may take a while to say anything.
+                }
+            }
+        }
+    }
+
+    private func listenInCall() {
+        guard !Self.dryCall else { return }
+        let base = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        voice.onTranscript = { [weak self] text in
+            self?.draft = base.isEmpty ? text : base + " " + text
+        }
+        voice.onFinish = { [weak self] transcript, cancelled in
+            guard let self else { return }
+            self.voice.onTranscript = nil
+            if cancelled {
+                self.drive(.stoppedListening)
+            } else {
+                self.drive(transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .heardNothing : .heard)
+            }
+        }
+        // No microphone or no permission: a call can't go on. Why is shown above the input.
+        voice.onProblem = { [weak self] in self?.endCall() }
+        // After an interruption the microphone is already on, with the words that did it.
+        if voice.watching { voice.takeFloor() } else { voice.start() }
+    }
+
+    /// Opens the microphone while Perch speaks, to notice the user talking over it. Only where
+    /// Perch's own voice is taken out of what the microphone hears; otherwise it would hear itself.
+    private func watchInCall() {
+        guard !Self.dryCall, speech.playsThroughEngine, CallAudio.shared.cancelsEcho, !voice.isHearing else { return }
+        voice.onTranscript = { [weak self] heard in
+            guard let self, self.voice.watching, !SpokenText.isEcho(heard, of: self.beingSaid) else { return }
+            self.drive(.interrupted)
+        }
+        voice.onFinish = nil
+        voice.onProblem = nil
+        voice.start(watching: true)
+    }
+
+    /// Ends listening without anything acting on what was heard.
+    private func stopListeningQuietly() {
+        voice.onTranscript = nil
+        voice.onFinish = nil
+        voice.onProblem = nil
+        voice.cancel()
     }
 
     /// Starts or stops following sessions started outside NOTCHY, for the agents found.
@@ -307,7 +543,7 @@ final class ChatController {
     /// What an agent's pet is up to: working anywhere on this Mac, or waiting for an answer here.
     func petMood(for agentID: String) -> PetMood {
         let isCurrent = agent?.id == agentID
-        if isCurrent, !pendingApprovals.isEmpty { return .waiting }
+        if isCurrent, !pendingApprovals.isEmpty || !pendingQuestions.isEmpty { return .waiting }
         if live.working.contains(where: { $0.agentID == agentID }) || (isCurrent && !runtime.running.isEmpty) { return .working }
         return .idle
     }
@@ -414,7 +650,8 @@ final class ChatController {
     /// The conversation the closed notch shows at work: one waiting for approval first, then the one
     /// on screen if it's working, then any other that is.
     private var busyConversation: Conversation? {
-        if let request = runtime.approvals.pending.first, let id = UUID(uuidString: request.sessionKey),
+        let waitingKey = runtime.approvals.pending.first?.sessionKey ?? runtime.approvals.questions.first?.sessionKey
+        if let waitingKey, let id = UUID(uuidString: waitingKey),
            let waiting = conversations.first(where: { $0.id == id }) {
             return waiting
         }
@@ -477,6 +714,14 @@ final class ChatController {
             voice.onTranscript = nil
             voice.onFinish = nil
             voice.stop()
+        }
+        // While the agent waits on a question, what's typed (or said) is the answer.
+        if let question = currentQuestion {
+            let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !typed.isEmpty else { return }
+            draft = ""
+            answer(question, typed)
+            return
         }
         guard canSend, let agent, let command = agent.commandLine,
               let backend = AgentChatBackend(agentID: agent.id) else { return }
@@ -546,10 +791,45 @@ final class ChatController {
 
     /// Shows the conversation an approval belongs to.
     func showConversation(for request: ApprovalRequest) {
-        guard let id = UUID(uuidString: request.sessionKey), index(of: id) != nil, id != currentID else { return }
+        showConversation(sessionKey: request.sessionKey)
+    }
+
+    private func showConversation(sessionKey: String) {
+        guard let id = UUID(uuidString: sessionKey), index(of: id) != nil, id != currentID else { return }
         leaveConversation()
         currentID = id
         restoreDraft()
+    }
+
+    // MARK: - Questions
+
+    /// Questions waiting across every conversation.
+    var pendingQuestions: [UserQuestion] { runtime.approvals.questions }
+
+    /// The question the conversation on screen is waiting on.
+    var currentQuestion: UserQuestion? {
+        guard let id = currentID else { return nil }
+        return runtime.approvals.questions(for: id.uuidString).first
+    }
+
+    /// Whether what's typed can be sent as the answer to the question on screen.
+    var canAnswer: Bool {
+        currentQuestion != nil && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    func answer(_ question: UserQuestion, _ text: String) {
+        runtime.approvals.answer(question, text)
+        if question.sessionKey == currentID?.uuidString { drive(.answeredOnScreen) }
+    }
+
+    func skip(_ question: UserQuestion) {
+        runtime.approvals.skip(question)
+        if question.sessionKey == currentID?.uuidString { drive(.answeredOnScreen) }
+    }
+
+    /// Shows the conversation a question belongs to.
+    func showConversation(for question: UserQuestion) {
+        showConversation(sessionKey: question.sessionKey)
     }
 
     /// Conversations with a turn running right now, newest first.
@@ -569,6 +849,7 @@ final class ChatController {
     /// Before another conversation comes on screen: what was typed, or said so far, stays with the
     /// one being left. A voice command under way ends unsent, so it can't go to the wrong chat.
     private func leaveConversation() {
+        endCall() // A call is with one conversation.
         voice.cancel()
         voice.onTranscript = nil
         stashDraft()
@@ -867,10 +1148,54 @@ final class ChatController {
             conversations[index].updated = .now
             replyEnded(in: conversationID)
         }
+        // In a call, what needs the user is said aloud.
+        // The reply is said sentence by sentence as it arrives, not when the turn is over.
+        if wasActive, conversationID == currentID, call != nil {
+            followSpoken(conversations[index].turns[turnIndex].id)
+            switch event {
+            case let .textDelta(delta):
+                sayMeanwhile(spoken.feed(delta))
+            case .textBlockStarted:
+                sayMeanwhile(spoken.startBlock())
+            case let .stepStarted(id, title, kind, detail):
+                sayMeanwhile(spoken.flush())
+                // When the agent doesn't say what it is doing, Perch does.
+                if Self.narratorOn, call?.stage == .working,
+                   let line = narration.stepBegan(AgentStep(id: id, title: title, kind: kind, detail: detail), at: .now) {
+                    drive(.saying(line))
+                }
+            case let .questionAsked(question):
+                sayMeanwhile(spoken.flush())
+                drive(.question(SpokenText.question(question)))
+            case let .approvalRequested(request):
+                sayMeanwhile(spoken.flush())
+                if !runtime.approvals.autoApprove() { drive(.notice(SpokenText.approval(request))) }
+            default:
+                break
+            }
+        }
     }
 
     /// Tells the closed notch there's something to see.
     private func replyEnded(in id: UUID) {
+        if id == currentID, call != nil, let turn = conversations.first(where: { $0.id == id })?.turns.last {
+            followSpoken(turn.id)
+            narration.turnEnded()
+            let ending = spoken.end(of: turn)
+            if ending.leftUnsaid, let narrator {
+                // More was written than was read out: the narrator says what it comes to, in
+                // place of "The rest is in Perch". The floor goes to the user after that.
+                sayMeanwhile(ending.last)
+                let said = spoken.saidAloud, answer = turn.answer, turnID = turn.id
+                Task { @MainActor [weak self] in
+                    let summary = await narrator.ask(NarratorPrompts.summary(of: answer, alreadySaid: said)).map(NarratorPrompts.spoken)
+                    guard let self, self.call != nil, self.spokenTurnID == turnID, !self.isRunning else { return }
+                    self.drive(.turnEnded(summary.flatMap { $0.isEmpty ? nil : $0 } ?? ending.closing ?? ""))
+                }
+            } else {
+                drive(.turnEnded(ending.text))
+            }
+        }
         changingPreview { unseenReplyID = id }
         // "Done" shows in the closed notch for a moment, then the notch settles back.
         Task { @MainActor [weak self] in

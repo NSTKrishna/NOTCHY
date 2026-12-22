@@ -70,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let prompt = ProcessInfo.processInfo.environment["NOTCHY_SEND"], !prompt.isEmpty {
                 chat.draft = prompt
                 chat.send()
+                if ProcessInfo.processInfo.environment["NOTCHY_CALL"] != nil { chat.startCall() }
             }
         }
     }

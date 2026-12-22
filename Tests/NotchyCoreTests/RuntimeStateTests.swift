@@ -25,6 +25,38 @@ private func request(_ id: String, session: String = "s1", at time: Date = now) 
     #expect(turn.pendingApprovals.isEmpty)
 }
 
+@Test func questionPutsTheTurnInWaitingUntilItIsAnswered() {
+    let question = UserQuestion(sessionKey: "s1", providerRequestID: "9", provider: .claudeCode,
+                                question: "Which database?", options: ["SQLite", "Postgres"], createdAt: now)
+    var turn = AgentTurn(id: "t", prompt: "p")
+    turn.apply(.questionAsked(question))
+    turn.apply(.questionAsked(question)) // A duplicate changes nothing.
+    #expect(turn.phase == .waitingForApproval)
+    #expect(turn.pendingQuestions == [question])
+    #expect(NotchActivity.from(turn).label == "Has a question")
+    #expect(NotchActivity.from(turn).detail == "Which database?")
+    // An approval open at the same time keeps the turn waiting after the answer.
+    turn.apply(.approvalRequested(request("1")))
+    turn.apply(.questionResolved(id: question.id))
+    #expect(turn.phase == .waitingForApproval)
+    turn.apply(.approvalResolved(id: request("1").id, approved: true))
+    #expect(turn.phase == .thinking)
+
+    turn.apply(.questionAsked(question))
+    turn.apply(.cancelled)
+    #expect(turn.pendingQuestions.isEmpty)
+}
+
+@Test func questionFromAnAgentIsCutToFitTheCard() {
+    let question = UserQuestion(sessionKey: "s", providerRequestID: "1", provider: .claudeCode,
+                                question: "  " + String(repeating: "a", count: 5_000),
+                                options: ["Yes", " Yes ", "", "No"] + (1...10).map { "Option \($0)" }, createdAt: now)
+    #expect(question.question.count == UserQuestion.maximumQuestionLength)
+    #expect(question.options.prefix(3) == ["Yes", "No", "Option 1"])
+    #expect(question.options.count == UserQuestion.maximumOptions)
+    #expect(question.id == "s#1")
+}
+
 @Test func resolvingAfterTextHasArrivedReturnsToStreaming() {
     var turn = AgentTurn(id: "t", prompt: "p")
     turn.apply(.textDelta("Working on it"))

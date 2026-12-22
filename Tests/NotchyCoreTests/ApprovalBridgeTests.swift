@@ -143,6 +143,80 @@ struct ApprovalBridgeTests {
         #expect(decision?["behavior"] as? String == "deny")
     }
 
+    // MARK: ask_user
+
+    /// The plain text of a tool result.
+    private static func text(_ reply: [String: Any]?) -> String? {
+        (((reply?["result"] as? [String: Any])?["content"] as? [[String: Any]])?.first)?["text"] as? String
+    }
+
+    @Test func helperListsTheQuestionToolBesideTheApprovalTool() throws {
+        let harness = try makeHarness { _ in .allow }
+        defer { harness.broker.stop() }
+        harness.send(["jsonrpc": "2.0", "id": 2, "method": "tools/list"])
+        let tools = (harness.output.waitFor(id: 2)?["result"] as? [String: Any])?["tools"] as? [[String: Any]]
+        #expect(tools?.map { $0["name"] as? String } == ["approve", "ask_user"])
+        let schema = tools?.last?["inputSchema"] as? [String: Any]
+        #expect(schema?["required"] as? [String] == ["question"])
+    }
+
+    @Test func questionReachesTheBrokerAndTheAnswerComesBackAsText() throws {
+        let asked = Box<BridgeQuestion>()
+        let harness = try makeHarness { _ in .allow }
+        defer { harness.broker.stop() }
+        harness.broker.onQuestion = { question, reply in asked.value = question; reply(.answer("Postgres")) }
+        harness.send(["jsonrpc": "2.0", "id": 21, "method": "tools/call", "params": [
+            "name": "ask_user",
+            "arguments": ["question": "Which database?", "options": ["SQLite", ["label": "Postgres", "description": "x"]]],
+        ]])
+        let reply = harness.output.waitFor(id: 21)
+        #expect(Self.text(reply) == "Postgres")
+        #expect((reply?["result"] as? [String: Any])?["isError"] == nil)
+        #expect(asked.value == BridgeQuestion(token: "tok-1", requestID: "21", question: "Which database?",
+                                              options: ["SQLite", "Postgres"]))
+    }
+
+    @Test func skippedQuestionTellsTheAgentToCarryOn() throws {
+        let harness = try makeHarness { _ in .allow }
+        defer { harness.broker.stop() }
+        harness.broker.onQuestion = { _, reply in reply(.unanswered("The user skipped the question.")) }
+        harness.send(["jsonrpc": "2.0", "id": 22, "method": "tools/call",
+                      "params": ["name": "ask_user", "arguments": ["question": "Tabs or spaces?"]]])
+        let text = Self.text(harness.output.waitFor(id: 22))
+        #expect(text?.hasPrefix("No answer: The user skipped the question.") == true)
+    }
+
+    @Test func questionWithoutWordsIsRefusedAndNeverShown() throws {
+        let asked = Box<BridgeQuestion>()
+        let harness = try makeHarness { _ in .allow }
+        defer { harness.broker.stop() }
+        harness.broker.onQuestion = { question, _ in asked.value = question }
+        harness.send(["jsonrpc": "2.0", "id": 23, "method": "tools/call",
+                      "params": ["name": "ask_user", "arguments": ["question": "  "]]])
+        let reply = harness.output.waitFor(id: 23)
+        #expect((reply?["result"] as? [String: Any])?["isError"] as? Bool == true)
+        #expect(asked.value == nil)
+    }
+
+    @Test func questionIsUnansweredWhenNOTCHYIsNotRunningOrGoesAway() throws {
+        let (input, lines, done) = startHelper(socket: socketPath(), token: "t") // No broker listening.
+        var data = try JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "id": 24, "method": "tools/call",
+                                                                "params": ["name": "ask_user", "arguments": ["question": "Ship it?"]]])
+        data.append(UInt8(ascii: "\n"))
+        input.fileHandleForWriting.write(data)
+        #expect(Self.text(lines.waitFor(id: 24))?.hasPrefix("No answer: Perch isn't running") == true)
+        input.fileHandleForWriting.closeFile()
+        #expect(done.wait(timeout: .now() + 5) == .success)
+
+        let harness = try makeHarness { _ in .allow }
+        harness.broker.onQuestion = { _, _ in } // Never answers.
+        harness.send(["jsonrpc": "2.0", "id": 25, "method": "tools/call",
+                      "params": ["name": "ask_user", "arguments": ["question": "Ship it?"]]])
+        Thread.sleep(forTimeInterval: 0.3)
+        harness.broker.stop()
+        #expect(Self.text(harness.output.waitFor(id: 25))?.hasPrefix("No answer: Perch quit") == true)
+    }
+
     @Test func helperDisconnectAndWithdrawalAreReported() throws {
         let path = socketPath()
         let broker = ApprovalBroker(socketPath: path)

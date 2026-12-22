@@ -37,13 +37,33 @@ public struct ClaudeApprovalRoute: Sendable {
     public let mcpConfig: String
     /// The `mcp__<server>__<tool>` name for `--permission-prompt-tool`.
     public let toolName: String
+    /// The `mcp__<server>__<tool>` name of the helper's `ask_user` tool, when questions are on offer.
+    public let questionToolName: String?
     /// Delivers the user's decision back to the waiting helper.
     public let respond: @Sendable (ApprovalRequest, ApprovalDecision) -> Void
 
-    public init(mcpConfig: String, toolName: String, respond: @escaping @Sendable (ApprovalRequest, ApprovalDecision) -> Void) {
+    public init(mcpConfig: String, toolName: String, questionToolName: String? = nil,
+                respond: @escaping @Sendable (ApprovalRequest, ApprovalDecision) -> Void) {
         self.mcpConfig = mcpConfig
         self.toolName = toolName
+        self.questionToolName = questionToolName
         self.respond = respond
+    }
+}
+
+/// How Codex reaches Perch for questions: Perch's helper, started by Codex as an MCP server.
+public struct CodexQuestionRoute: Sendable {
+    /// The `-c` value that adds the helper to Codex's MCP servers for this run.
+    public let configOverride: String
+    /// Added to Codex's environment: the session token, which Codex hands on to the helper.
+    public let environment: [String: String]
+    /// Codex's name for the helper's `ask_user` tool.
+    public let toolName: String
+
+    public init(configOverride: String, environment: [String: String], toolName: String) {
+        self.configOverride = configOverride
+        self.environment = environment
+        self.toolName = toolName
     }
 }
 
@@ -70,15 +90,20 @@ public enum AgentProviders {
     /// The right adapter for the provider and what its installed CLI supports.
     @MainActor
     public static func makeSession(_ provider: AgentChatBackend, capabilities: ProviderCapabilities,
-                                   launch: SessionLaunch, claudeApprovals: ClaudeApprovalRoute?) -> AgentProviderSession {
+                                   launch: SessionLaunch, claudeApprovals: ClaudeApprovalRoute?,
+                                   codexQuestions: CodexQuestionRoute? = nil,
+                                   helper: HelperRoute? = nil) -> AgentProviderSession {
         switch provider {
         case .claudeCode:
             return ClaudeProviderSession(launch: launch, capabilities: capabilities,
                                          approvals: capabilities.approvals ? claudeApprovals : nil)
+        case .gemini, .cursor:
+            return ACPSession(provider: provider, launch: launch, capabilities: capabilities, helper: helper)
         case .codex:
             if capabilities.appServer {
-                return CodexAppServerSession(launch: launch, capabilities: capabilities)
+                return CodexAppServerSession(launch: launch, capabilities: capabilities, questions: codexQuestions)
             }
+            // The `exec` fallback is for a Codex too old for app-server; it isn't given the helper.
             return CodexExecSession(launch: launch, capabilities: capabilities)
         }
     }
@@ -86,7 +111,10 @@ public enum AgentProviders {
 
 // MARK: - Claude Code
 
-/// Claude Code: one `claude -p` process per turn, continued with `--resume`. Approvals go
+/// Claude Code through `claude -p`. Where the CLI takes its prompts as a stream
+/// (`capabilities.keepsRunning`), one process serves the whole conversation, so a turn doesn't
+/// wait for the CLI to start and load the session; it is let go after a while unused, and started
+/// again with `--resume` when needed. Otherwise there is one process per turn. Approvals go
 /// through `--permission-prompt-tool` to NOTCHY's helper; Claude's permission mode stays its
 /// default, so its own rules (deny lists included) decide first.
 @MainActor
@@ -95,11 +123,20 @@ public final class ClaudeProviderSession: AgentProviderSession {
     public let capabilities: ProviderCapabilities
     public private(set) var agentSessionID: String?
     public var onEvent: ((AgentChatEvent) -> Void)?
+    /// How long a process that is kept running may sit unused before it is let go.
+    public var idleLimit: Duration = .seconds(600)
 
     private let launch: SessionLaunch
     private let approvals: ClaudeApprovalRoute?
     private var process: ManagedProcess?
+    /// The model and effort the running process was started with: they are fixed for its life.
+    private var startedWith: TurnOptions?
+    private var parser = AgentChatBackend.claudeCode.makeParser()
     private var turnEnded = true
+    /// Counts turns, so something scheduled during one can tell that it is over.
+    private var turn = 0
+    /// The user stopped the turn: the error it ends with is that, not a failure.
+    private var interrupting = false
 
     public init(launch: SessionLaunch, capabilities: ProviderCapabilities, approvals: ClaudeApprovalRoute?) {
         self.launch = launch
@@ -108,39 +145,85 @@ public final class ClaudeProviderSession: AgentProviderSession {
         agentSessionID = launch.resumeID
     }
 
-    /// The command line for one turn.
+    /// The command line for one turn, or for the process that takes them all.
     public func arguments(options: TurnOptions) -> [String] {
         var arguments = AgentChatBackend.claudeCode.arguments(
             sessionID: agentSessionID, workingDirectory: launch.workingDirectory,
             model: capabilities.modelSelection ? options.model : nil,
             effort: capabilities.effortSelection ? options.effort : nil)
+        if capabilities.keepsRunning { arguments += ["--input-format", "stream-json"] }
         if let approvals {
             arguments += ["--mcp-config", approvals.mcpConfig, "--permission-prompt-tool", approvals.toolName]
+            if let ask = approvals.questionToolName {
+                // Questions go through Perch's own tool, which is allowed without a prompt; Claude's
+                // built-in one has nobody to answer it in a headless run.
+                arguments += ["--allowedTools", ask, "--disallowedTools", "AskUserQuestion",
+                              "--append-system-prompt", AskUserTool.instructions(toolName: ask)]
+            }
         }
         return arguments
     }
 
     public func send(_ prompt: String, options: TurnOptions) throws {
-        guard process == nil else { throw AgentRuntimeError.turnInProgress }
-        let parser = ParserBox(AgentChatBackend.claudeCode.makeParser())
-        let process = ManagedProcess(executable: launch.executable, arguments: arguments(options: options),
-                                     workingDirectory: launch.workingDirectory, environment: launch.environment)
+        guard turnEnded, capabilities.keepsRunning || process == nil else { throw AgentRuntimeError.turnInProgress }
+        // Another model or effort needs another process; it continues the same conversation.
+        if let running = process, startedWith != options {
+            running.terminate()
+            process = nil
+        }
+        if process == nil { try start(options: options) }
+        parser = AgentChatBackend.claudeCode.makeParser()
+        turn += 1
         turnEnded = false
-        try process.start(
-            onLine: { [weak self] line in
-                MainActor.assumeIsolated {
-                    for event in parser.parse(line) { self?.emit(event) }
-                }
-            },
-            onExit: { [weak self] exit in
-                MainActor.assumeIsolated { self?.exited(exit) }
-            })
-        self.process = process
-        process.write(prompt)
-        process.closeInput()
+        interrupting = false
+        if capabilities.keepsRunning {
+            process?.writeLine(Self.message(prompt))
+        } else {
+            process?.write(prompt)
+            process?.closeInput()
+        }
     }
 
-    public func cancel() { process?.terminate() }
+    private func start(options: TurnOptions) throws {
+        let process = ManagedProcess(executable: launch.executable, arguments: arguments(options: options),
+                                     workingDirectory: launch.workingDirectory, environment: launch.environment)
+        try process.start(
+            onLine: { [weak self, weak process] line in
+                MainActor.assumeIsolated {
+                    // Nothing from a process that has been replaced.
+                    guard let self, let process, self.process === process else { return }
+                    for event in self.parser.parse(line: line) { self.emit(event) }
+                }
+            },
+            onExit: { [weak self, weak process] exit in
+                MainActor.assumeIsolated { self?.exited(exit, of: process) }
+            })
+        self.process = process
+        startedWith = options
+    }
+
+    /// A prompt as one line of `--input-format stream-json`.
+    static func message(_ prompt: String) -> String {
+        let message: [String: Any] = ["type": "user", "message": ["role": "user", "content": prompt]]
+        return String(decoding: (try? JSONSerialization.data(withJSONObject: message)) ?? Data(), as: UTF8.self)
+    }
+
+    public func cancel() {
+        guard !turnEnded, capabilities.keepsRunning else {
+            process?.terminate()
+            return
+        }
+        // Stop the turn and keep the process. It ends the turn with an error, reported as cancelled.
+        interrupting = true
+        process?.writeLine(#"{"type":"control_request","request_id":"perch-\#(turn)","request":{"subtype":"interrupt"}}"#)
+        // If it doesn't, don't leave the user waiting.
+        let turn = turn
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard let self, self.turn == turn, !self.turnEnded else { return }
+            self.process?.terminate()
+        }
+    }
 
     public func respond(to request: ApprovalRequest, with decision: ApprovalDecision) {
         approvals?.respond(request, decision)
@@ -157,17 +240,39 @@ public final class ClaudeProviderSession: AgentProviderSession {
             agentSessionID = id
         case let .failed(message):
             turnEnded = true
-            onEvent?(CodexAppServerMapper.failureEvent(AgentFailure.classify(message)))
+            if interrupting {
+                waitForNextTurn()
+                onEvent?(.cancelled)
+            } else {
+                // After a failure, the next turn gets a process of its own.
+                process?.terminate()
+                process = nil
+                onEvent?(CodexAppServerMapper.failureEvent(AgentFailure.classify(message)))
+            }
             return
         case .finished:
             turnEnded = true
+            waitForNextTurn()
         default:
             break
         }
         onEvent?(event)
     }
 
-    private func exited(_ exit: ManagedProcess.Exit) {
+    /// Lets the process go if no turn follows within `idleLimit`.
+    private func waitForNextTurn() {
+        guard capabilities.keepsRunning else { return }
+        let turn = turn, limit = idleLimit
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: limit)
+            guard let self, self.turn == turn, self.turnEnded else { return }
+            self.process?.terminate()
+            self.process = nil
+        }
+    }
+
+    private func exited(_ exit: ManagedProcess.Exit, of exited: ManagedProcess?) {
+        if let process, process !== exited { return } // An earlier process; another has its place.
         process = nil
         guard !turnEnded else { return }
         turnEnded = true
@@ -191,6 +296,9 @@ public final class ClaudeProviderSession: AgentProviderSession {
 /// Codex through `codex app-server`: one long-lived process per conversation, JSON-RPC over
 /// stdio. Approval requests arrive as server requests and are answered with the user's decision.
 /// The thread runs in Codex's read-only sandbox with `on-request` approvals.
+///
+/// Given a question route, Codex also starts Perch's helper as an MCP server, so it can ask the
+/// user through `ask_user` as Claude Code does.
 @MainActor
 public final class CodexAppServerSession: AgentProviderSession {
     public let provider = AgentChatBackend.codex
@@ -209,11 +317,21 @@ public final class CodexAppServerSession: AgentProviderSession {
     private var queued: (String, TurnOptions)?
     private var activeTurnID: String?
     private var turnRunning = false
+    /// `nil` when questions aren't on offer, or this Codex wouldn't start with the helper.
+    private var questions: CodexQuestionRoute?
 
-    public init(launch: SessionLaunch, capabilities: ProviderCapabilities) {
+    public init(launch: SessionLaunch, capabilities: ProviderCapabilities, questions: CodexQuestionRoute? = nil) {
         self.launch = launch
         self.capabilities = capabilities
+        self.questions = questions
         agentSessionID = launch.resumeID
+    }
+
+    /// The command line and environment the server is started with.
+    var serverLaunch: (arguments: [String], environment: [String: String]) {
+        guard let questions else { return (["app-server"], launch.environment) }
+        return (["app-server", "-c", questions.configOverride],
+                launch.environment.merging(questions.environment) { _, new in new })
     }
 
     public func send(_ prompt: String, options: TurnOptions) throws {
@@ -253,8 +371,9 @@ public final class CodexAppServerSession: AgentProviderSession {
     // MARK: Protocol
 
     private func startServer(model: String?) throws {
-        let process = ManagedProcess(executable: launch.executable, arguments: ["app-server"],
-                                     workingDirectory: launch.workingDirectory, environment: launch.environment)
+        let (arguments, environment) = serverLaunch
+        let process = ManagedProcess(executable: launch.executable, arguments: arguments,
+                                     workingDirectory: launch.workingDirectory, environment: environment)
         try process.start(
             onLine: { [weak self] line in MainActor.assumeIsolated { self?.received(line) } },
             onExit: { [weak self] exit in MainActor.assumeIsolated { self?.exited(exit) } })
@@ -265,9 +384,10 @@ public final class CodexAppServerSession: AgentProviderSession {
             if let error { return self.failTurn(error) }
             self.writeMessage(["method": "initialized", "params": [String: Any]()])
             let cwd = self.launch.workingDirectory
+            let instructions = self.questions.map { AskUserTool.instructions(toolName: $0.toolName) }
             let (method, params) = self.agentSessionID.map {
-                ("thread/resume", CodexAppServerMapper.threadResumeParams(threadID: $0, cwd: cwd, model: model))
-            } ?? ("thread/start", CodexAppServerMapper.threadStartParams(cwd: cwd, model: model))
+                ("thread/resume", CodexAppServerMapper.threadResumeParams(threadID: $0, cwd: cwd, model: model, instructions: instructions))
+            } ?? ("thread/start", CodexAppServerMapper.threadStartParams(cwd: cwd, model: model, instructions: instructions))
             self.request(method, params) { result, error in
                 if let error { return self.failTurn(error) }
                 guard let thread = result?["thread"] as? [String: Any], let id = thread["id"] as? String else {
@@ -357,9 +477,16 @@ public final class CodexAppServerSession: AgentProviderSession {
     }
 
     private func exited(_ exit: ManagedProcess.Exit) {
+        let startedUp = ready
         process = nil
         ready = false
         pendingResponses.removeAll()
+        // A Codex that doesn't know the helper's settings stops as it starts. Questions are an
+        // extra: try once more without them rather than fail the turn.
+        if !startedUp, questions != nil, turnRunning, !exit.wasTerminated, exit.status != 0, let queued {
+            questions = nil
+            if (try? startServer(model: queued.1.model)) != nil { return }
+        }
         guard turnRunning else { return }
         turnFinished()
         if exit.wasTerminated {
