@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import NotchyCore
 import Observation
 
 /// Perch's voice: reads text aloud, on this Mac. Several things said in a row are spoken one
@@ -15,9 +16,15 @@ final class SpeechOutput {
     /// Whether what is being said goes through the engine, where its echo can be cancelled.
     var playsThroughEngine: Bool { throughEngine }
 
+    /// A voice being tried out in the settings: still being made, or being heard.
+    enum Sampling: Equatable { case making, playing }
+    private(set) var sampling: Sampling?
+
     private struct Item {
         let id: Int
         let text: String
+        /// Set for a sample: the voice to say it in, whichever one is chosen.
+        var voice: CallVoice?
         let done: () -> Void
     }
 
@@ -70,6 +77,19 @@ final class SpeechOutput {
     }
 
     /// Call before the first thing to say, when there is time: see `SpeechVoice.warmUp()`.
+    /// Says a voice's sample in that voice, in place of whatever was being said. Not for use
+    /// during a call, which owns what is spoken.
+    func sample(_ voice: CallVoice) {
+        stop()
+        guard throughEngine else { return }
+        nextID += 1
+        let id = nextID
+        isSpeaking = true
+        sampling = .making
+        waiting.append(Item(id: id, text: voice.sample, voice: voice, done: {}))
+        makeNext()
+    }
+
     func warmUp() {
         if throughEngine, !isSpeaking { voice.warmUp() }
     }
@@ -82,6 +102,7 @@ final class SpeechOutput {
         unheard.removeAll()
         direct.removeAll()
         isSpeaking = false
+        sampling = nil
         if attached { player.stop() }
         voice.stopMaking()
         if synthesizer.isSpeaking { synthesizer.stopSpeaking(at: .immediate) }
@@ -96,16 +117,21 @@ final class SpeechOutput {
         current = item
         unheard[item.id] = item
         let generation = generation, id = item.id
-        voice.make(item.text,
-                   sound: { [weak self] sound in self?.made(sound, for: id, generation: generation) },
-                   end: { [weak self] in
-                       guard let self, generation == self.generation else { return }
-                       self.madeAll(of: id)
-                   })
+        let sound: (AVAudioPCMBuffer) -> Void = { [weak self] sound in self?.made(sound, for: id, generation: generation) }
+        let end = { [weak self] in
+            guard let self, generation == self.generation else { return }
+            self.madeAll(of: id)
+        }
+        if let sampled = item.voice {
+            voice.sample(sampled, text: item.text, sound: sound, end: end)
+        } else {
+            voice.make(item.text, sound: sound, end: end)
+        }
     }
 
     private func made(_ sound: AVAudioPCMBuffer, for id: Int, generation: Int) {
         guard generation == self.generation, current?.id == id else { return }
+        if sampling != nil { sampling = .playing }
         do {
             try schedule(sound)
         } catch {
@@ -168,6 +194,7 @@ final class SpeechOutput {
     private func settle() {
         guard unheard.isEmpty, direct.isEmpty, current == nil, waiting.isEmpty else { return }
         isSpeaking = false
+        sampling = nil
         // Stopped before the engine may stop under it: a player left "playing" across that
         // doesn't play what is scheduled next, and nothing would be said again.
         if attached { player.stop() }

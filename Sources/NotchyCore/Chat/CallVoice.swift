@@ -24,12 +24,19 @@ public struct CallVoice: Hashable, Identifiable, Sendable {
         return Self.accents[parts[0].first!] != nil && Self.genders[parts[0].last!] != nil
     }
 
+    /// "Heart".
+    public var who: String {
+        isEnglish ? id.dropFirst(3).replacingOccurrences(of: "_", with: " ").capitalized : id
+    }
+
     /// "Heart, American woman".
     public var name: String {
         guard isEnglish else { return id }
-        let who = id.dropFirst(3).replacingOccurrences(of: "_", with: " ").capitalized
         return "\(who), \(Self.accents[id.first!]!) \(Self.genders[id.dropFirst().first!]!)"
     }
+
+    /// What the voice says when it is picked, so it is heard before a call uses it.
+    public var sample: String { "Hi, I'm \(who). This is how I sound on a call." }
 
     /// The voices in the model's folder: those ready to use (`<voice>.bin`) and those fetched but
     /// not yet converted (`voices/<voice>.json`). The standard one is first, the rest by name.

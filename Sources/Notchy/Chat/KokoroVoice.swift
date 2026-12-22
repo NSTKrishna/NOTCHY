@@ -15,6 +15,8 @@ final class KokoroVoice: SpeechVoice {
 
     private let system = SystemVoice()
     private var state = State.idle
+    /// The load under way or done, for what has to wait for it.
+    private var loading: Task<KokoroAneManager?, Never>?
     /// Goes up with each text and each stop, so sound made for an earlier one is dropped.
     private var run = 0
     private var work: Task<Void, Never>?
@@ -69,7 +71,7 @@ final class KokoroVoice: SpeechVoice {
         let started = Date()
         let voices = Self.voices
         Task.detached(priority: .utility) { voices.forEach { _ = Self.prepare($0) } }
-        Task { [weak self] in
+        loading = Task { [weak self] in
             do {
                 let manager = KokoroAneManager()
                 try await manager.initialize()
@@ -77,10 +79,32 @@ final class KokoroVoice: SpeechVoice {
                 _ = try? await manager.synthesizeDetailed(text: "Ready.")
                 self?.state = .ready(manager)
                 Self.note(String(format: "Kokoro ready after %.1f s", Date().timeIntervalSince(started)))
+                return manager
             } catch {
                 FileHandle.standardError.write(Data("speech: Kokoro isn't available (\(error)); the system voice speaks\n".utf8))
                 self?.state = .unavailable
+                return nil
             }
+        }
+    }
+
+    /// Unlike `make`, this waits for the model to load and keeps to the voice asked for: a
+    /// sample in the system's voice, or in another, would tell the user nothing.
+    func sample(_ voice: CallVoice, text: String, sound: @escaping (AVAudioPCMBuffer) -> Void, end: @escaping () -> Void) {
+        run += 1
+        warmUp()
+        let run = run, loading = loading
+        let started = Date()
+        work = Task { [weak self] in
+            var made: KokoroAneSynthesisResult?
+            if let manager = await loading?.value, await Task.detached(operation: { Self.prepare(voice) }).value {
+                made = try? await manager.synthesizeDetailed(text: text, voice: voice.id)
+            }
+            guard let self, self.run == run, !Task.isCancelled else { return }
+            Self.note(String(format: "Kokoro (%@) sample %@ after %.2f s", voice.id, made == nil ? "failed" : "made",
+                             Date().timeIntervalSince(started)))
+            if let made, let buffer = Self.buffer(made.samples, rate: Double(made.sampleRate)) { sound(buffer) }
+            end()
         }
     }
 
