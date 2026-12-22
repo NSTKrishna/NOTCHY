@@ -49,6 +49,7 @@ Perch turns the notch into the front desk for every coding agent on your Mac.
 | ✋ **You stay in charge** | When an agent wants to write a file or run a command, a card asks first: Allow, Deny, or ⌘↩. Silence for five minutes means no. |
 | 🗂️ **A side dock for everything else** | Every working session, every past chat, every project folder, the model and the effort, tucked into a tab on the right edge. |
 | 🎙️ **Voice** | Press ⌃⌥V in any app, say it, stop talking, it's sent. Recognised on this Mac. |
+| 📞 **Calls** | Press the phone button and talk it through. The agent works, says how it's going, asks its questions aloud, and you answer out loud. Talk over it whenever you like. |
 | 📎 **Drop anything on it** | Files, screenshots, a picture dragged out of a browser. The notch opens to catch them. |
 | 🐾 **Pets** | Each agent shows up as its own pet, busy when it works, asking when it needs you, pleased when it's done. |
 | 🔒 **Stays on your Mac** | No API keys: each agent uses its own sign-in. Perch makes no network requests, and only reads the logs the agents already keep. |
@@ -66,7 +67,7 @@ It downloads the latest release, puts Perch in Applications and opens it. Instal
 Or build it yourself. You need Swift 6.2; the Command Line Tools are enough.
 
 ```sh
-git clone https://github.com/NSTKrishna/NOTCHY.git && cd NOTCHY
+git clone https://github.com/NSTKrishna/perch..git perch && cd perch
 scripts/bundle.sh --open     # build .build/Perch.app, quit any running copy, launch it
 ```
 
@@ -96,9 +97,13 @@ Perch has no Dock icon and no menu. Open the notch and click ⚙ for Settings, o
 
 Perch also *detects* Gemini CLI, Cursor, Antigravity, OpenCode, GitHub Copilot CLI, Windsurf, Amp, Qwen Code, Factory Droid, Aider and Goose, so it knows what's installed and running. Talking to those isn't built yet.
 
-## The launch film
+## The films
 
-There's a 60-second launch film, cut from screen recordings of the app itself and built entirely in code. Source, storyboard and QA report are in [videos/perch-launch](videos/perch-launch/).
+All built entirely in code, with the source and storyboard beside each one.
+
+- [videos/perch-film](videos/perch-film/): what Perch is for, in 58 seconds of cut paper and big type.
+- [videos/perch-wire](videos/perch-wire/): 43 seconds about calls.
+- [videos/perch-launch](videos/perch-launch/): the launch film, cut from screen recordings of the app itself.
 
 ---
 
@@ -152,6 +157,13 @@ Choosing a chat, or starting one, puts the dock away and opens the notch on it, 
 - **Feel.** The notch opens on hover and closes as soon as the pointer leaves, with a quick, bounce-free retract. The open view is built once and kept, the transcript shows the latest turns (earlier ones one click away), and looping effects run on Core Animation, so the notch costs almost no CPU while agents work. The closed notch stays plain while agents work; turn its activity off in Settings › More (Show work in the closed notch).
 - **The notch stays on your session.** Whatever session is on screen when Perch quits or restarts (one you started in the notch, or opened from History) is reopened next time, with its transcript and any unsent prompt. Choose New chat and it starts on a new chat instead.
 - **Voice.** Press **⌃⌥V** in any app: the notch opens and listens, your words stream into the message, and it's sent as soon as you stop talking (press ⌃⌥V again to send at once). The mic in the input bar does the same without sending, so you can edit first. It's Perch's own voice input, not the system's dictation, and speech is recognised on this Mac. (Claude Code's own voice mode only works inside its terminal, through its private sign-in, so Perch doesn't use it.)
+- **Calls.** Press the phone button in the input bar and say what you want. The call listens, sends it when you stop talking, and speaks back while the agent works; everything said is also on screen as an ordinary chat. It works with every agent you can chat with.
+  - A question from the agent is read out with its options, and you answer by saying one.
+  - You're never left in silence: "On it." when your words are sent, the step it's on, "Still working on it." when a step takes a while.
+  - Talk over it and it stops to listen. While the agent is still working, ask where it is and you get an answer, say "stop" and the turn stops, and anything else is noted and leads your next message.
+  - **Approvals are announced but never answered aloud**, so a misheard word can't run a command. Use Allow or Deny on the card, as always.
+  - With Claude Code, a small model (Haiku, through your own `claude`) sums up long replies and answers "where are you at?", which uses a little of your Claude usage.
+  - The voice is the best one installed in macOS for your language. For a more natural one, run `scripts/get-voice.sh` from a clone of this repository: it downloads Kokoro (about 140 MB), which then runs on this Mac. `scripts/get-voice.sh --voices` adds 27 more to choose from.
 - **Follows the session you're in.** When a session starts in VS Code, a terminal or the agents' apps while the notch is on an empty new chat, the notch switches to it, and the input says so: "Message this VS Code session…". **Continue Here** on a working session does the same. Messages sent from the notch join the session's history; the app it runs in shows them the next time it reopens the session. Choose New chat to leave it.
 - **Unsent prompts are kept.** Start typing, switch to New chat or another session, and the prompt (and its attachments) is waiting when you come back, even after restarting Perch. History marks such sessions "Unsent draft".
 - **⌥A / ⌥B** open the side dock on Chats or Folders. They work while the notch or the dock is open, so they don't take over "å" and "∫" elsewhere. Pressing one again puts the dock away.
@@ -173,7 +185,7 @@ Open from the gear in the side dock, or the menu bar icon. One short panel:
 - **Approve automatically:** agents work without asking you first. Off by default.
 - **Open on hover:** off, click the notch or the side tab instead.
 - **Open at login.**
-- **More:** theme (match the agent, or one of nine), display, whether the closed notch shows work, whether to follow sessions in other apps, trackpad taps, and reset.
+- **More:** theme (match the agent, or one of nine), display, whether the closed notch shows work, whether to follow sessions in other apps, trackpad taps, the call voice (once Kokoro is installed; picking one plays a sample), and reset.
 
 Preferences are saved in the `dev.notchy.Notchy` defaults the moment they change, and the notch picks them up live. Trackpad taps need a Force Touch trackpad.
 
