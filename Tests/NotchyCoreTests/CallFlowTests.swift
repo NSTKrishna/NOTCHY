@@ -419,6 +419,7 @@ import Testing
 @Test func callVoicesAreNamedAndOnlyEnglishOnesAreListed() throws {
     #expect(CallVoice(id: "af_heart").name == "Heart, American woman")
     #expect(CallVoice(id: "bm_george").name == "George, British man")
+    #expect(CallVoice(id: "bm_george").sample == "Hi, I'm George. This is how I sound on a call.")
     #expect(!CallVoice(id: "zf_001").isEnglish)
     #expect(!CallVoice(id: "vocab").isEnglish)
 
