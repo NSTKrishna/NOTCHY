@@ -415,3 +415,23 @@ import Testing
     #expect(silent.end(of: whole).leftUnsaid)
     #expect(NarratorPrompts.spoken("**Two** tables are on screen.\n```\nx\n```") == "Two tables are on screen.")
 }
+
+@Test func callVoicesAreNamedAndOnlyEnglishOnesAreListed() throws {
+    #expect(CallVoice(id: "af_heart").name == "Heart, American woman")
+    #expect(CallVoice(id: "bm_george").name == "George, British man")
+    #expect(!CallVoice(id: "zf_001").isEnglish)
+    #expect(!CallVoice(id: "vocab").isEnglish)
+
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("perch-voices-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder.appendingPathComponent("voices"), withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    for file in ["af_heart.bin", "am_adam.bin", "zf_001.bin", "vocab.json", "voices/bf_emma.json", "voices/am_adam.json"] {
+        try Data().write(to: folder.appendingPathComponent(file))
+    }
+    let voices = CallVoice.installed(in: folder)
+    #expect(voices.map(\.id) == ["af_heart", "am_adam", "bf_emma"])
+    #expect(CallVoice.chosen("bf_emma", from: voices).id == "bf_emma")
+    // One that was chosen and then removed, or never set.
+    #expect(CallVoice.chosen("am_onyx", from: voices) == .standard)
+    #expect(CallVoice.chosen(nil, from: []) == .standard)
+}
