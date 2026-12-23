@@ -38,6 +38,8 @@ struct SideDockRootView: View {
         // the open dock would be composited with every frame of it.
         .overlay(alignment: edge) {
             SideDockTab(model: model)
+                // The pet sits nearer the screen's edge, with room before the tab's rounded side.
+                .padding(side == .right ? .leading : .trailing, 4)
                 .frame(width: model.closedSize.width, height: model.closedSize.height)
                 .opacity(model.isOpen ? 0 : 1)
                 .animation(NotchMotion.content(opening: !model.isOpen), value: model.isOpen)

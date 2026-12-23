@@ -20,7 +20,7 @@ import Testing
     }
 
     @Test func tabSitsAtTheMiddleOfTheRightEdge() {
-        #expect(dock.rect(tab) == CGRect(x: 1482, y: 443, width: 30, height: 64))
+        #expect(dock.rect(tab) == CGRect(x: 1478, y: 443, width: 34, height: 64))
     }
 
     @Test(arguments: [builtIn, external, offset])

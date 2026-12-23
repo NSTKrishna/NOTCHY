@@ -13,7 +13,7 @@ public struct SideDockGeometry: Equatable, Sendable {
     }
 
     /// The closed tab.
-    public static let tabSize = CGSize(width: 30, height: 64)
+    public static let tabSize = CGSize(width: 34, height: 64)
     /// How much the closed tab grows while the pointer is on it.
     public static let hoverSwell = CGSize(width: 8, height: 12)
     public static let openWidth: CGFloat = 356
