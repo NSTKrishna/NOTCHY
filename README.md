@@ -47,7 +47,7 @@ Perch turns the notch into the front desk for every coding agent on your Mac.
 | 🔭 **Sees sessions started anywhere** | Kicked off Claude Code in a terminal? Codex in VS Code? They show up in the notch, live, step by step. |
 | ➡️ **Continue Here** | One click and that terminal session is now a chat in your notch. |
 | ✋ **You stay in charge** | When an agent wants to write a file or run a command, a card asks first: Allow, Deny, or ⌘↩. Silence for five minutes means no. |
-| 🗂️ **A side dock for everything else** | Every working session, every past chat, every project folder, the model and the effort, tucked into a tab on the right edge. |
+| 🗂️ **A side dock for everything else** | Every working session, every past chat, every project folder, the model and the effort, tucked into a tab on the left or right edge. |
 | 🎙️ **Voice** | Press ⌃⌥V in any app, say it, stop talking, it's sent. Recognised on this Mac. |
 | 📞 **Calls** | Press the phone button and talk it through. The agent works, says how it's going, asks its questions aloud, and you answer out loud. Talk over it whenever you like. |
 | 📎 **Drop anything on it** | Files, screenshots, a picture dragged out of a browser. The notch opens to catch them. |
@@ -127,11 +127,12 @@ Everything above, in the detail you'd expect from people who animate a notch for
 <details>
 <summary><b>The side dock</b></summary>
 
-A small black tab in the middle of the screen's right edge, with the pet of the agent you're using, at work while the agent is. Rest the pointer on it, click it, or drag it out to the left. It holds everything that isn't the chat:
+A small black tab in the middle of the screen's right or left edge, with the pet of the agent you're using, at work while the agent is. Rest the pointer on it, click it, or drag it out. It holds everything that isn't the chat:
 
-- **Top:** the agent (click to switch), New chat, Settings, and the model and effort.
-- **Chats:** every session working now, each followed step by step, then past ones.
-- **Folders:** the ones the agent has worked in, or any other with Choose Folder….
+- **Top:** the agent (click to switch), New chat, Settings, a button that moves the dock to the other side of the screen, and the model and effort.
+- **Search** covers chat titles and folder names. Return opens the first chat found; Escape clears the search, then closes the dock.
+- **Chats:** every session working now, each followed step by step, then past ones by day. Repeats of the same chat are stacked, and sessions other tools ran in temporary folders are folded away at the end.
+- **Folders:** the ones the agent has worked in, or any other with Choose Folder…. Click one for its chats, or its + for a new chat there.
 
 Choosing a chat, or starting one, puts the dock away and opens the notch on it, ready to type.
 
@@ -184,6 +185,7 @@ Open from the gear in the side dock, or the menu bar icon. One short panel:
 - **Claude Code, Codex:** show or hide each.
 - **Approve automatically:** agents work without asking you first. Off by default.
 - **Open on hover:** off, click the notch or the side tab instead.
+- **Side dock:** on the left or the right edge.
 - **Open at login.**
 - **More:** theme (match the agent, or one of nine), display, whether the closed notch shows work, whether to follow sessions in other apps, trackpad taps, the call voice (once Kokoro is installed; picking one plays a sample), and reset.
 
@@ -228,7 +230,7 @@ How it finds things:
 | `Sources/Notchy/Notch/NotchPanel.swift` | Borderless, non-activating panel above the menu bar, shown on every Space including full-screen ones |
 | `Sources/Notchy/Notch/NotchWindowController.swift` | Places the panel and follows the pointer with global and local mouse monitors (no Accessibility permission needed). Opens after a 120 ms hover and closes 300 ms after the pointer leaves. Re-places the panel when displays change. |
 | `Sources/Notchy/Notch/NotchViewModel.swift` | Open/closed state shared with the views |
-| `Sources/Notchy/SideDock/` | The side dock: its state, its panel on the right edge (hover, click, pull), its outline, and the picker cards |
+| `Sources/Notchy/SideDock/` | The side dock: its state, its panel on the left or right edge (hover, click, pull), its outline, and the picker cards |
 | `Sources/NotchyCore/Pets/`, `Sources/Notchy/Pets/` | The agents' pets: finding and reading them, what each mood plays, and the animated view |
 | `Sources/Notchy/Views/` | Notch shape, the spring animation between sizes, and the open notch's content |
 | `Sources/NotchyCore/Agents/` | Agent catalog, detection, search-path building and process matching. Tested with a fake Mac. |
@@ -247,7 +249,7 @@ How it finds things:
 ```sh
 NOTCHY_PIN_OPEN=1 .build/Perch.app/Contents/MacOS/Perch           # keep the notch open
 NOTCHY_SEND="Explain this repo" .build/Perch.app/Contents/MacOS/Perch   # send one prompt at launch
-NOTCHY_DOCK=history .build/Perch.app/Contents/MacOS/Perch            # keep the side dock open (or folders, live, live-detail, agent, model)
+NOTCHY_DOCK=chats .build/Perch.app/Contents/MacOS/Perch            # keep the side dock open (or folders, live, live-detail, agent, model)
 NOTCHY_SETTINGS=appearance .build/Perch.app/Contents/MacOS/Perch               # open the menu bar panel on a section
 NOTCHY_DEMO_CYCLE=1 .build/Perch.app/Contents/MacOS/Perch                      # open/close on a loop, to record the animation
 NOTCHY_ATTACH="/a.png:/b.txt" .build/Perch.app/Contents/MacOS/Perch            # attach files at launch, as a drop would
