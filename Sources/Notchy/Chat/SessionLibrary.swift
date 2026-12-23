@@ -3,7 +3,7 @@ import Observation
 import NotchyCore
 
 /// Each agent's past sessions, read from its own logs in the background and cached by file date,
-/// for the notch's History and Folders pages.
+/// for the side dock's Chats and Folders.
 @MainActor
 @Observable
 final class SessionLibrary {
@@ -11,8 +11,10 @@ final class SessionLibrary {
     private(set) var sessions: [String: [AgentSessionSummary]] = [:]
     private(set) var loading: Set<String> = []
 
-    /// How many of the newest sessions are listed.
+    /// How many of the user's own newest sessions are listed. What other tools started comes on top, up
+    /// to `fileLimit` files read in all, so a busy tool can't push the user's chats off the list.
     private let limit = 200
+    private let fileLimit = 600
     /// Summaries already read, keyed by file path, with the file date they were read at.
     private var cache: [String: CachedSummary] = [:]
 
@@ -21,34 +23,55 @@ final class SessionLibrary {
         let summary: AgentSessionSummary?
     }
 
-    func sessions(for agentID: String, in folder: String? = nil) -> [AgentSessionSummary] {
-        let all = sessions[agentID] ?? []
-        guard let folder else { return all }
-        return all.filter { $0.workingDirectory == folder }
+    /// Some of the sessions, in the list's order, and which of them had to be read from disk.
+    private struct Batch: Sendable {
+        static let size = 40
+        var summaries: [AgentSessionSummary] = []
+        var read: [String: CachedSummary] = [:]
     }
 
-    func folders(for agentID: String) -> [AgentFolderSummary] {
-        AgentFolderSummary.group(sessions[agentID] ?? [])
-    }
+    func sessions(for agentID: String) -> [AgentSessionSummary] { sessions[agentID] ?? [] }
 
     /// Re-reads an agent's session list. Only new or changed files are parsed.
     func refresh(_ agent: DetectedAgent) {
         guard let dataDirectory = agent.dataDirectory, !loading.contains(agent.id) else { return }
         loading.insert(agent.id)
-        let id = agent.id, limit = limit, known = cache
+        let id = agent.id, limit = limit, fileLimit = fileLimit, known = cache
         Task {
-            let (summaries, updated) = await Task.detached(priority: .userInitiated) {
-                var updated: [String: CachedSummary] = [:]
-                let files = AgentSessionLog.sessionFiles(agentID: id, dataDirectory: dataDirectory).prefix(limit)
-                let summaries = files.compactMap { file -> AgentSessionSummary? in
-                    if let cached = known[file.path], cached.modified == file.modified { return cached.summary }
-                    let summary = AgentSessionLog.summary(agentID: id, path: file.path, modified: file.modified)
-                    updated[file.path] = CachedSummary(modified: file.modified, summary: summary)
-                    return summary
+            // The newest come first, so a long history shows (and can be searched) while the rest is read.
+            let batches = AsyncStream<Batch> { stream in
+                Task.detached(priority: .userInitiated) {
+                    let files = AgentSessionLog.sessionFiles(agentID: id, dataDirectory: dataDirectory).prefix(fileLimit)
+                    var batch = Batch(), own = 0
+                    for file in files where own < limit {
+                        let summary: AgentSessionSummary?
+                        if let cached = known[file.path], cached.modified == file.modified {
+                            summary = cached.summary
+                        } else {
+                            summary = autoreleasepool { AgentSessionLog.summary(agentID: id, path: file.path, modified: file.modified) }
+                            batch.read[file.path] = CachedSummary(modified: file.modified, summary: summary)
+                        }
+                        if let summary {
+                            batch.summaries.append(summary)
+                            if !ChatList.isFromTool(summary) { own += 1 }
+                        }
+                        if batch.read.count == Batch.size {
+                            stream.yield(batch)
+                            batch = Batch()
+                        }
+                    }
+                    stream.yield(batch)
+                    stream.finish()
                 }
-                return (summaries, updated)
-            }.value
-            cache.merge(updated) { $1 }
+            }
+            // A list that's already there stays until the new one is whole, so it never shrinks on a refresh.
+            let isFirstRead = sessions[id] == nil
+            var summaries: [AgentSessionSummary] = []
+            for await batch in batches {
+                cache.merge(batch.read) { $1 }
+                summaries += batch.summaries
+                if isFirstRead, !summaries.isEmpty { sessions[id] = summaries }
+            }
             if sessions[id] != summaries { sessions[id] = summaries }
             loading.remove(id)
         }

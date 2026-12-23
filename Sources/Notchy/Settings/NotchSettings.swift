@@ -67,6 +67,9 @@ final class NotchSettings {
     var hoverSensitivity: HoverSensitivity { didSet { save(hoverSensitivity.rawValue, "hoverSensitivity") } }
     var display: DisplayChoice { didSet { save(display.rawValue, "display") } }
 
+    /// The edge of the screen the side dock is on.
+    var dockSide: SideDockGeometry.Side { didSet { save(dockSide.rawValue, "dockSide") } }
+
     /// The Kokoro voice a call speaks with, as its file is named (`af_heart`).
     var callVoice: String { didSet { save(callVoice, "callVoice") } }
 
@@ -123,6 +126,7 @@ final class NotchSettings {
         expandOnHover = bool("expandOnHover", true)
         hoverSensitivity = value("hoverSensitivity", .balanced)
         display = value("display", .automatic)
+        dockSide = value("dockSide", .right)
         callVoice = defaults.string(forKey: "callVoice") ?? CallVoice.standard.id
         matchAgentTheme = bool("matchAgentTheme", true)
         themePreset = defaults.string(forKey: "themePreset") ?? "graphite"
@@ -140,7 +144,7 @@ final class NotchSettings {
     /// Puts every preference back to how NOTCHY ships.
     func resetToDefaults() {
         hapticsEnabled = true; hapticStrength = .medium; hapticOnReply = true
-        expandOnHover = true; hoverSensitivity = .balanced; display = .automatic
+        expandOnHover = true; hoverSensitivity = .balanced; display = .automatic; dockSide = .right
         matchAgentTheme = true; themePreset = "graphite"; customAccentHex = nil; proseStyle = .automatic
         motionStyle = .smooth; hoverSwell = true; showActivityWhileClosed = true; pageShortcuts = true
         followOutsideSessions = true; autoApprove = false; callVoice = CallVoice.standard.id
@@ -171,6 +175,11 @@ final class NotchSettings {
     }
     private(set) var launchAtLoginError: String?
     private var launchAtLoginRevision = 0
+}
+
+extension SideDockGeometry.Side: Identifiable {
+    public var id: Self { self }
+    var title: String { self == .left ? "Left" : "Right" }
 }
 
 /// Trackpad haptics, as the user has set them up. They need a Force Touch trackpad; on other

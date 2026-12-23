@@ -3,7 +3,7 @@ import Observation
 import SwiftUI
 import NotchyCore
 
-/// Owns the side dock's panel on the right edge of the screen: shows the tab, and opens it when the
+/// Owns the side dock's panel on the left or right edge of the screen: shows the tab, and opens it when the
 /// pointer rests on it, when it's clicked, or when it's dragged out.
 ///
 /// As with the notch, the panel is sized once and never resized while it animates, and it only takes
@@ -34,13 +34,13 @@ final class SideDockController {
     /// ⌥A, ⌥B, registered only while the notch or the dock is open (they type characters).
     private var pageKeys: HotKeys?
     private var notchIsOpen = false
-    /// Development aid: `NOTCHY_DOCK=history|folders|live|live-detail|agent|model` keeps the dock
+    /// Development aid: `NOTCHY_DOCK=chats|folders|live|live-detail|agent|model` keeps the dock
     /// open on that list (or with that picker), to inspect it without hovering.
     private let pinned = ProcessInfo.processInfo.environment["NOTCHY_DOCK"]
 
     init(chat: ChatController, settings: NotchSettings, openSettings: @escaping () -> Void) {
         self.settings = settings
-        model = SideDockModel(geometry: Self.currentGeometry(settings.display), chat: chat, settings: settings)
+        model = SideDockModel(geometry: Self.currentGeometry(settings), chat: chat, settings: settings)
         panel = NotchPanel(frame: model.geometry.panelFrame)
         // Clicking the dock leaves the keyboard where it was. (Selecting text in it does take it.)
         panel.becomesKeyOnlyIfNeeded = true
@@ -48,15 +48,16 @@ final class SideDockController {
         hosting.sizingOptions = []
         panel.contentView = hosting
         model.onDismiss = { [weak self] in self?.setOpen(false) }
+        model.onSwitchSide = { [weak self] in self?.switchSide() }
         pageKeys = HotKeys([
-            (.optionA, { [weak self] in self?.togglePage(.history(folder: nil)) }),
+            (.optionA, { [weak self] in self?.togglePage(.chats) }),
             (.optionB, { [weak self] in self?.togglePage(.folders) }),
         ])
     }
 
     func start() {
         panel.orderFrontRegardless()
-        followDisplayChoice()
+        followPlacement()
         openPinned()
 
         let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
@@ -149,7 +150,7 @@ final class SideDockController {
         // Runs for every pointer move on screen: closed and far from the edge, there's nothing to do,
         // once the panel has stopped taking the mouse.
         if !model.isOpen, !model.isHovering, pendingTarget == nil, pullStart == nil, panel.ignoresMouseEvents,
-           pointer.x < geometry.area.maxX - 80 || pointer.x > geometry.area.maxX + 4 {
+           !geometry.isNearEdge(pointer) {
             return
         }
         let shapeSize = model.shapeSize
@@ -170,7 +171,7 @@ final class SideDockController {
             target = hovering && settings.expandOnHover && !model.chat.isShowingPicker
         } else {
             if inside { waitsForPointerUntil = .distantPast }
-            if menuIsOpen || model.chat.isShowingPicker || busy || Date.now < waitsForPointerUntil { target = true }
+            if menuIsOpen || model.chat.isShowingPicker || busy || isSearching || Date.now < waitsForPointerUntil { target = true }
         }
 
         guard target != model.isOpen else {
@@ -190,6 +191,9 @@ final class SideDockController {
             self.setOpen(target)
         }
     }
+
+    /// Something is typed in the search field, and typing still goes there: it stays open without the pointer.
+    private var isSearching: Bool { panel.isKeyWindow && !model.query.isEmpty }
 
     private func recheck(after seconds: Double) {
         Task { @MainActor [weak self] in
@@ -221,6 +225,7 @@ final class SideDockController {
             }
         } else {
             model.closePicker()
+            model.query = ""
             waitsForPointerUntil = .distantPast
             opensWithPress = false
             if panel.isKeyWindow {
@@ -249,7 +254,7 @@ final class SideDockController {
     // MARK: - Pulling the tab out
 
     /// Mouse events over the dock's own panel. Closed, a press on the tab starts a pull: dragged far
-    /// enough left it opens, let go early it springs back, and a plain click opens it too.
+    /// enough into the screen it opens, let go early it springs back, and a plain click opens it too.
     private func handle(_ type: NSEvent.EventType, inWindow window: Int) -> Bool {
         let pointer = NSEvent.mouseLocation
         switch type {
@@ -319,35 +324,63 @@ final class SideDockController {
     private func relayout() {
         endPull()
         setOpen(false)
-        model.geometry = Self.currentGeometry(settings.display)
+        place()
+    }
+
+    private func place() {
+        model.geometry = Self.currentGeometry(settings)
         panel.setFrame(model.geometry.panelFrame, display: true)
         updateHitTesting()
     }
 
-    private func relayoutIfMoved() {
-        if Self.currentGeometry(settings.display) != model.geometry { relayout() }
+    /// From the dock's own button: it goes away here and comes out on the other side, so it's plain
+    /// where it went, and waits there for the pointer.
+    private func switchSide() {
+        let side = model.geometry.side.other
+        guard pinned == nil else {
+            settings.dockSide = side
+            place()
+            return
+        }
+        setOpen(false)
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(240))
+            guard let self else { return }
+            self.settings.dockSide = side
+            self.place()
+            self.waitsForPointerUntil = .now.addingTimeInterval(4)
+            self.setOpen(true)
+            self.recheck(after: 4.1)
+        }
     }
 
-    /// Follows the display chosen in Settings, the same one the notch is on.
-    private func followDisplayChoice() {
+    private func relayoutIfMoved() {
+        if Self.currentGeometry(settings) != model.geometry { relayout() }
+    }
+
+    /// Follows the display (the notch's) and the side chosen in Settings.
+    private func followPlacement() {
         withObservationTracking {
             _ = settings.display
+            _ = settings.dockSide
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
-                self?.relayout()
-                self?.followDisplayChoice()
+                self?.relayoutIfMoved()
+                self?.followPlacement()
             }
         }
     }
 
-    /// The right edge of the notch's screen, inside the Dock if that's where the user keeps it.
-    private static func currentGeometry(_ choice: NotchSettings.DisplayChoice) -> SideDockGeometry {
-        guard let screen = NSScreen.forNotch(choice) else {
-            return SideDockGeometry(area: CGRect(x: 0, y: 0, width: 1440, height: 900))
+    /// The chosen edge of the notch's screen, inside the Dock if that's where the user keeps it.
+    private static func currentGeometry(_ settings: NotchSettings) -> SideDockGeometry {
+        let side = settings.dockSide
+        guard let screen = NSScreen.forNotch(settings.display) else {
+            return SideDockGeometry(area: CGRect(x: 0, y: 0, width: 1440, height: 900), side: side)
         }
-        let frame = screen.frame
-        return SideDockGeometry(area: CGRect(x: frame.minX, y: frame.minY,
-                                             width: screen.visibleFrame.maxX - frame.minX, height: frame.height))
+        let frame = screen.frame, visible = screen.visibleFrame
+        let left = side == .left ? visible.minX : frame.minX
+        let right = side == .right ? visible.maxX : frame.maxX
+        return SideDockGeometry(area: CGRect(x: left, y: frame.minY, width: right - left, height: frame.height), side: side)
     }
 
     // MARK: - Development
