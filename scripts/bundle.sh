@@ -60,7 +60,8 @@ done
 echo "Built $APP ($CONFIG)"
 
 if (( OPEN )); then
-  pkill -x Perch 2>/dev/null; pkill -x Notchy 2>/dev/null
+  pkill -x Perch 2>/dev/null || true
+  pkill -x Notchy 2>/dev/null || true
   # `open` on an app that is still quitting brings that one forward and starts nothing.
   for _ in {1..50}; do pgrep -x Perch >/dev/null || break; sleep 0.1; done
   open $APP
