@@ -128,4 +128,53 @@ import Testing
         #expect(dock.pullProgress(from: start, to: CGPoint(x: 1512, y: 475)) == 0)
         #expect(dock.pullProgress(from: start, to: CGPoint(x: 1490, y: 800)) == 0)
     }
+
+    // MARK: - On the left
+
+    private static let left = SideDockGeometry(area: CGRect(x: 0, y: 0, width: 1512, height: 950), side: .left)
+    private static let leftOffset = SideDockGeometry(area: CGRect(x: -1920, y: -1080, width: 1920, height: 1055), side: .left)
+
+    @Test(arguments: [left, leftOffset])
+    func onTheLeftEverythingIsFlushWithTheLeftEdge(dock: SideDockGeometry) {
+        for size in [SideDockGeometry.tabSize, dock.openSize] {
+            #expect(dock.rect(size).minX == dock.area.minX)
+            #expect(dock.rect(size).midY == dock.area.midY)
+        }
+        #expect(dock.panelFrame.minX == dock.area.minX)
+        #expect(dock.panelFrame.maxX == dock.rect(dock.openSize).maxX + SideDockGeometry.edgePadding)
+    }
+
+    @Test func onTheLeftTheTabIsHoverableAtTheVeryEdgeButNotFromTheNextDisplay() {
+        let rect = Self.left.rect(tab)
+        func wantsOpen(_ x: CGFloat) -> Bool {
+            Self.left.wantsOpen(pointer: CGPoint(x: x, y: rect.midY), isOpen: false, shapeSize: tab)
+        }
+        #expect(wantsOpen(0))
+        #expect(wantsOpen(rect.maxX + 3))
+        #expect(!wantsOpen(rect.maxX + 6))
+        #expect(!wantsOpen(-3))
+    }
+
+    @Test func onTheLeftTheOpenDockForgivesAStrayPointer() {
+        let open = Self.left.rect(Self.left.openSize)
+        func staysOpen(_ x: CGFloat) -> Bool {
+            Self.left.wantsOpen(pointer: CGPoint(x: x, y: open.midY), isOpen: true, shapeSize: open.size)
+        }
+        #expect(staysOpen(open.maxX + 10))
+        #expect(!staysOpen(open.maxX + 20))
+    }
+
+    @Test func onTheLeftTheTabIsPulledToTheRight() {
+        let start = CGPoint(x: 10, y: 475)
+        #expect(Self.left.pullProgress(from: start, to: CGPoint(x: 42, y: 475)) == 0.5)
+        #expect(Self.left.pullProgress(from: start, to: CGPoint(x: 900, y: 475)) == 1)
+        #expect(Self.left.pullProgress(from: start, to: CGPoint(x: 0, y: 475)) == 0)
+    }
+
+    @Test func onlyThePointerNearTheDocksOwnEdgeMatters() {
+        #expect(dock.isNearEdge(CGPoint(x: 1500, y: 10)))
+        #expect(!dock.isNearEdge(CGPoint(x: 20, y: 10)))
+        #expect(Self.left.isNearEdge(CGPoint(x: 20, y: 10)))
+        #expect(!Self.left.isNearEdge(CGPoint(x: 1500, y: 10)))
+    }
 }
