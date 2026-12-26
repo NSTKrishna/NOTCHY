@@ -13,8 +13,7 @@ final class NotchPanel: NSPanel, NSDraggingDestination {
             defer: false
         )
         isFloatingPanel = true
-        // Above the menu bar (.mainMenu) and status items, so the notch draws over both.
-        level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
+        level = .notch
         collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         isOpaque = false
         backgroundColor = .clear
@@ -54,4 +53,11 @@ final class NotchPanel: NSPanel, NSDraggingDestination {
     // Allowed to become key without activating the app, for text input in later versions.
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+}
+
+extension NSWindow.Level {
+    /// Above the menu bar (`.mainMenu`) and status items, so the notch draws over both.
+    static let notch = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
+    /// Over the open notch and side dock, for the dialogs opened from them.
+    static let overNotch = NSWindow.Level(rawValue: NSWindow.Level.notch.rawValue + 1)
 }

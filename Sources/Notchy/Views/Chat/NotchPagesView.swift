@@ -1,72 +1,32 @@
+import AppKit
 import SwiftUI
 import NotchyCore
 
-/// The dock's Chats and Folders pages: the agent's past sessions, and the folders it has worked in.
-/// The dock's tabs above say which one this is.
+/// The dock's Chats and Folders pages: the agent's past sessions by day, and the folders it has
+/// worked in, each with its own. The dock's tabs above say which one this is.
 struct NotchPageView: View {
-    @Environment(\.notchTheme) private var theme
     let model: SideDockModel
     let agent: DetectedAgent
 
     private var chat: ChatController { model.chat }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if case let .history(folder?) = model.page {
-                filterRow(folder: folder)
-            }
-
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 2) {
-                    switch model.page {
-                    case let .history(folder):
-                        if folder == nil { WorkingNow(model: model).padding(.bottom, 6) }
-                        HistoryList(model: model, agent: agent, folder: folder)
-                    case .folders: FolderList(model: model, agent: agent)
-                    case .liveSession: EmptyView()
-                    }
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 2) {
+                switch model.page {
+                case .chats: ChatsPage(model: model, agent: agent)
+                case .folders: FoldersPage(model: model, agent: agent)
+                case .liveSession: EmptyView()
                 }
-                .padding(.bottom, PageFade.height)
             }
-            .frame(maxHeight: .infinity)
-            .mask(PageFade())
+            .padding(.bottom, PageFade.height)
         }
+        .frame(maxHeight: .infinity)
+        .mask(PageFade())
         // The agent can be switched with the list in view, so each one's sessions are read as it's shown.
         .onChange(of: agent.id, initial: true) { chat.library.refresh(agent) }
         // One that finishes moves down into the list.
         .onChange(of: chat.workingCount) { chat.library.refresh(agent) }
-    }
-
-    /// Filtered to one folder: which, and a way to see everything.
-    private func filterRow(folder: String) -> some View {
-        let name = (folder as NSString).lastPathComponent
-        return HStack(spacing: 8) {
-            Button {
-                model.show(.history(folder: nil))
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "folder").font(.system(size: 9))
-                    Text(name).lineLimit(1).truncationMode(.middle)
-                    Image(systemName: "xmark").font(.system(size: 7, weight: .bold))
-                }
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(theme.primaryText.opacity(0.8))
-                .padding(.horizontal, 9)
-                .frame(height: 24)
-                .background(Capsule().fill(theme.accent.opacity(0.18)))
-                .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .help("Show all sessions")
-            .accessibilityLabel(Text("Sessions in \(name). Show all sessions"))
-
-            Spacer(minLength: 0)
-
-            if chat.library.loading.contains(agent.id) {
-                ProgressView().controlSize(.mini)
-            }
-        }
-        .padding(.leading, 10)
     }
 }
 
@@ -84,163 +44,479 @@ struct PageFade: View {
     }
 }
 
-/// A folder's name, unless a program made it up: tools that run agents name theirs by a code, which
-/// tells nobody anything.
-private func readableFolderName(_ path: String) -> String? {
-    let name = (path as NSString).lastPathComponent
-    return UUID(uuidString: name) == nil ? name : nil
-}
+// MARK: - Search
 
-/// Past sessions, newest first. Choosing one opens it in the chat, ready to continue.
-private struct HistoryList: View {
+/// Narrows the list below it to what is typed. Return opens the first chat found; Escape clears it,
+/// then puts the dock away.
+struct DockSearchField: View {
     @Environment(\.notchTheme) private var theme
-    let model: SideDockModel
+    @Bindable var model: SideDockModel
     let agent: DetectedAgent
-    let folder: String?
+    @StateObject private var hover = HoverState()
 
     var body: some View {
-        // Ones at work are above, under "Working now".
-        let working = folder == nil ? model.chat.workingSessionIDs.union(model.chat.live.working.map(\.id)) : []
-        let sessions = model.chat.library.sessions(for: agent.id, in: folder).filter { !working.contains($0.id) }
-        if sessions.isEmpty {
-            if working.isEmpty {
-                EmptyPageMessage(text: model.chat.library.loading.contains(agent.id)
-                                 ? "Reading \(agent.definition.name)'s chats…"
-                                 : "No \(agent.definition.name) chats yet.")
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(theme.secondaryText)
+            TextField("", text: $model.query, prompt: Text(model.page == .folders ? "Search folders and chats" : "Search chats")
+                .foregroundStyle(theme.tertiaryText))
+                .textFieldStyle(.plain)
+                .font(.system(size: 12.5))
+                .foregroundStyle(theme.primaryText)
+                .onSubmit(openFirst)
+                .onExitCommand {
+                    if model.query.isEmpty { model.onDismiss?() } else { model.query = "" }
+                }
+            if !model.query.isEmpty {
+                Button { model.query = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(theme.tertiaryText)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Clear")
+                .accessibilityLabel("Clear the search")
             }
-        } else {
-            if model.chat.workingCount > 0, folder == nil { SectionLabel(text: "Earlier").padding(.bottom, 2) }
-            LazyVStack(alignment: .leading, spacing: 2) {
-                ForEach(sessions) { session in
-                    let hasDraft = model.chat.hasDraft(sessionID: session.id)
-                    PageRow(
-                        title: session.title,
-                        detail: [hasDraft ? "Unsent draft" : nil,
-                                 folder == nil ? session.workingDirectory.flatMap(readableFolderName) : nil,
-                                 session.updated.formatted(.relative(presentation: .named))]
-                            .compactMap { $0 }.joined(separator: " · "),
-                        systemImage: hasDraft ? "pencil.line" : "bubble.left",
-                        isCurrent: model.chat.currentSessionID == session.id
-                    ) {
-                        model.chat.openSession(session)
-                        model.openChat()
-                    }
-                    .help(session.workingDirectory ?? session.title)
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 30)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(Color.white.opacity(hover.isHovering ? 0.1 : 0.06)))
+        .onHover { hover.isHovering = $0 }
+        .animation(.easeOut(duration: 0.15), value: hover.isHovering)
+    }
+
+    private func openFirst() {
+        guard !model.query.isEmpty, let first = model.found(for: agent).first else { return }
+        model.chat.openSession(first)
+        model.openChat()
+    }
+}
+
+private extension SideDockModel {
+    /// The agent's chats that match the search (all of them without one): the user's own, newest
+    /// first, then the ones other tools started.
+    func found(for agent: DetectedAgent) -> [AgentSessionSummary] {
+        let found = ChatList.matching(chat.library.sessions(for: agent.id), query, home: NSHomeDirectory())
+        return found.filter { !ChatList.isFromTool($0) } + found.filter(ChatList.isFromTool)
+    }
+
+    var isSearching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+}
+
+// MARK: - Chats
+
+/// Working now, then past sessions by day. Choosing one opens it in the notch, ready to continue.
+private struct ChatsPage: View {
+    let model: SideDockModel
+    let agent: DetectedAgent
+
+    private static let toolsRow = "tools"
+
+    var body: some View {
+        // Ones at work are on top, under "Working now".
+        let working = model.isSearching ? [] : model.chat.workingSessionIDs.union(model.chat.live.working.map(\.id))
+        let chats = model.found(for: agent).filter { !working.contains($0.id) }
+        let own = chats.filter { !ChatList.isFromTool($0) }, tools = chats.filter(ChatList.isFromTool)
+
+        if !model.isSearching { WorkingNow(model: model).padding(.bottom, 4) }
+        if chats.isEmpty, working.isEmpty {
+            EmptyPageMessage(text: model.chat.library.loading.contains(agent.id) ? "Reading \(agent.definition.name)'s chats…"
+                             : model.isSearching ? "No chat matches “\(model.query)”."
+                             : "No \(agent.definition.name) chats yet.")
+        }
+        // The day's name stays in view while its chats scroll under it.
+        LazyVStack(alignment: .leading, spacing: 1, pinnedViews: .sectionHeaders) {
+            ForEach(ChatList.sections(own)) { section in
+                Section {
+                    ForEach(section.items) { ChatItemRow(model: model, item: $0) }
+                } header: {
+                    DayLabel(text: section.title)
+                }
+            }
+            if !tools.isEmpty {
+                // Found by a search, they show at once; otherwise they stay folded away.
+                let isOpen = model.isSearching || model.unfolded.contains(Self.toolsRow)
+                Section {
+                    if isOpen { ForEach(ChatList.toolItems(tools)) { ChatItemRow(model: model, item: $0) } }
+                } header: {
+                    ToolsHeader(count: tools.count, isOpen: isOpen) { model.toggle(Self.toolsRow) }
+                        .disabled(model.isSearching)
                 }
             }
         }
     }
 }
 
-/// Folders the agent has worked in. Choosing one makes it the project; the count opens its sessions.
-private struct FolderList: View {
-    @Environment(\.notchTheme) private var theme
-    let model: SideDockModel
-    let agent: DetectedAgent
+private struct DayLabel: View {
+    let text: String
 
     var body: some View {
-        let folders = model.chat.library.folders(for: agent.id).filter { readableFolderName($0.path) != nil }
-        // Anywhere else on the Mac.
-        PageRow(title: "Choose Folder…", detail: "Start a chat in any folder", systemImage: "folder.badge.plus") {
-            if model.chat.chooseProjectFolder() { model.openChat() }
-        }
-        if folders.isEmpty {
-            EmptyPageMessage(text: model.chat.library.loading.contains(agent.id)
-                             ? "Reading \(agent.definition.name)'s chats…"
-                             : "Folders you chat in show up here.")
-        } else {
-            LazyVStack(alignment: .leading, spacing: 2) {
-                ForEach(folders) { folder in
-                    PageRow(
-                        title: folder.name,
-                        detail: ExecutableSearchPath.abbreviatingHome((folder.path as NSString).deletingLastPathComponent,
-                                                                     home: NSHomeDirectory())
-                            + " · " + folder.lastUsed.formatted(.relative(presentation: .named)),
-                        systemImage: "folder",
-                        isCurrent: model.chat.projectFolder.standardizedFileURL.path == folder.path,
-                        trailing: AnyView(SessionCountButton(count: folder.sessionCount) {
-                            model.show(.history(folder: folder.path))
-                        })
-                    ) {
-                        model.chat.setProjectFolder(URL(fileURLWithPath: folder.path, isDirectory: true))
-                        model.openChat()
-                    }
-                    .help(folder.path)
-                }
-            }
-        }
+        SectionLabel(text: text)
+            .padding(.bottom, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.black)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
-private struct PageRow: View {
+/// Folds away the sessions other tools ran: their folders are temporary, and there can be hundreds.
+private struct ToolsHeader: View {
     @Environment(\.notchTheme) private var theme
-    let title: String
-    let detail: String
-    let systemImage: String
-    var isCurrent = false
-    var trailing: AnyView?
+    let count: Int
+    let isOpen: Bool
     let action: () -> Void
     @StateObject private var hover = HoverState()
 
     var body: some View {
-        HStack(spacing: 10) {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Text("Started by other tools")
+                Text("\(count)").monospacedDigit().foregroundStyle(theme.tertiaryText.opacity(0.7))
+                Spacer(minLength: 4)
+                Chevron(isOpen: isOpen)
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(hover.isHovering ? theme.primaryText : theme.tertiaryText)
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(.black)
+        .onHover { hover.isHovering = $0 }
+        .help("Sessions run in temporary folders by other apps and scripts")
+        .accessibilityValue(isOpen ? "Shown" : "Hidden")
+    }
+}
+
+/// One line of the Chats list: a chat, or a stack of alike ones that unfolds.
+private struct ChatItemRow: View {
+    @Environment(\.notchTheme) private var theme
+    let model: SideDockModel
+    let item: ChatList.Item
+
+    var body: some View {
+        switch item {
+        case let .chat(chat): ChatRow(model: model, session: chat)
+        case let .stack(id, chats):
+            let isOpen = model.unfolded.contains(id)
+            DockRow(title: chats[0].title, place: ChatRow.place(of: chats[0]), time: ChatList.time(chats[0].updated),
+                    isCurrent: !isOpen && chats.contains { $0.id == model.chat.currentSessionID },
+                    action: { model.toggle(id) }) {
+                HStack(spacing: 5) {
+                    Text("\(chats.count)").monospacedDigit()
+                    Chevron(isOpen: isOpen)
+                }
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(theme.secondaryText)
+                .padding(.horizontal, 7)
+                .frame(height: 20)
+                .background(Capsule().fill(theme.raised))
+            }
+            .accessibilityLabel("\(chats[0].title), \(chats.count) chats")
+            .accessibilityValue(isOpen ? "Shown" : "Hidden")
+            if isOpen {
+                Nested {
+                    ForEach(chats) { ChatRow(model: model, session: $0, isNested: true) }
+                }
+            }
+        }
+    }
+}
+
+/// A past session.
+private struct ChatRow: View {
+    let model: SideDockModel
+    let session: AgentSessionSummary
+    /// Under its folder or its stack, which already says where it is.
+    var isNested = false
+
+    /// The folder it's in, unless that would tell nobody anything.
+    static func place(of session: AgentSessionSummary) -> String? {
+        guard let folder = session.workingDirectory, !ChatList.isFromTool(session) else { return nil }
+        return ChatList.folderName(folder, home: NSHomeDirectory())
+    }
+
+    var body: some View {
+        DockRow(title: session.title, place: isNested ? nil : Self.place(of: session), time: ChatList.time(session.updated),
+                isDraft: model.chat.hasDraft(sessionID: session.id),
+                isCurrent: model.chat.currentSessionID == session.id, action: open) { EmptyView() }
+            .help(session.title + (session.workingDirectory.map { "\n" + shortPath($0) } ?? ""))
+            .contextMenu {
+                Button("Open", action: open)
+                if let folder = session.workingDirectory, FileManager.default.fileExists(atPath: folder) {
+                    FolderActions(model: model, path: folder)
+                }
+            }
+    }
+
+    private func open() {
+        model.chat.openSession(session)
+        model.openChat()
+    }
+}
+
+// MARK: - Folders
+
+/// Folders the agent has worked in, most recent first. One unfolds to show its chats; its + starts a
+/// new one there.
+private struct FoldersPage: View {
+    let model: SideDockModel
+    let agent: DetectedAgent
+
+    var body: some View {
+        let own = model.chat.library.sessions(for: agent.id).filter { !ChatList.isFromTool($0) }
+        let folders = AgentFolderSummary.group(ChatList.matching(own, model.query, home: NSHomeDirectory()))
+        if !model.isSearching {
+            NewFolderRow {
+                if model.chat.chooseProjectFolder() { model.openChat() }
+            }
+            .padding(.bottom, 4)
+        }
+        if folders.isEmpty {
+            EmptyPageMessage(text: model.chat.library.loading.contains(agent.id) ? "Reading \(agent.definition.name)'s chats…"
+                             : model.isSearching ? "Nothing matches “\(model.query)”."
+                             : "Folders you chat in show up here.")
+        } else {
+            let names = Dictionary(grouping: folders, by: \.name)
+            LazyVStack(alignment: .leading, spacing: 1) {
+                ForEach(folders) { folder in
+                    FolderRow(model: model, folder: folder,
+                              chats: own.filter { $0.workingDirectory == folder.path },
+                              showsPath: (names[folder.name]?.count ?? 0) > 1)
+                }
+            }
+        }
+    }
+}
+
+private struct FolderRow: View {
+    @Environment(\.notchTheme) private var theme
+    let model: SideDockModel
+    let folder: AgentFolderSummary
+    let chats: [AgentSessionSummary]
+    /// Another folder has the same name.
+    let showsPath: Bool
+
+    /// Chats shown before "Show all".
+    private static let few = 5
+
+    var body: some View {
+        let row = SideDockModel.folderRow(folder.path), all = SideDockModel.allOfFolder(folder.path)
+        let found = ChatList.matching(chats, model.query, home: NSHomeDirectory())
+        // A search that found only some of its chats shows them; one that found the folder needn't.
+        let isOpen = model.unfolded.contains(row) || (model.isSearching && found.count < chats.count)
+        let shown = model.unfolded.contains(all) || found.count <= Self.few + 1 ? found : Array(found.prefix(Self.few))
+        let exists = FileManager.default.fileExists(atPath: folder.path)
+
+        FolderHeader(name: ChatList.folderName(folder.path, home: NSHomeDirectory()),
+                     detail: exists ? (showsPath ? shortPath((folder.path as NSString).deletingLastPathComponent) : nil) : "No longer there",
+                     count: found.count, isOpen: isOpen,
+                     isCurrent: model.chat.projectFolder.standardizedFileURL.path == folder.path,
+                     newChat: exists ? { model.newChat(in: folder.path) } : nil) { model.toggle(row) }
+            .help(shortPath(folder.path))
+            .contextMenu { if exists { FolderActions(model: model, path: folder.path) } }
+        if isOpen {
+            Nested {
+                ForEach(shown) { ChatRow(model: model, session: $0, isNested: true) }
+                if shown.count < found.count {
+                    Button { model.toggle(all) } label: {
+                        Text("Show all \(found.count)")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(theme.accent)
+                            .padding(.horizontal, 10)
+                            .frame(height: 26)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.bottom, 4)
+        }
+    }
+}
+
+private struct FolderHeader: View {
+    @Environment(\.notchTheme) private var theme
+    let name: String
+    let detail: String?
+    let count: Int
+    let isOpen: Bool
+    let isCurrent: Bool
+    let newChat: (() -> Void)?
+    let action: () -> Void
+    @StateObject private var hover = HoverState()
+
+    var body: some View {
+        HStack(spacing: 4) {
             Button(action: action) {
-                HStack(spacing: 10) {
-                    Image(systemName: systemImage)
-                        .font(.system(size: 12))
+                HStack(spacing: 9) {
+                    Chevron(isOpen: isOpen).foregroundStyle(theme.tertiaryText).frame(width: 9)
+                    Image(systemName: isOpen ? "folder.fill" : "folder")
+                        .font(.system(size: 12.5))
                         .foregroundStyle(isCurrent ? theme.accent : theme.secondaryText)
                         .frame(width: 18)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(title)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(theme.primaryText)
-                            .lineLimit(1)
-                        Text(detail)
-                            .font(.system(size: 11))
-                            .foregroundStyle(theme.tertiaryText)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
+                    Text(name)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(theme.primaryText)
+                    if let detail {
+                        Text(detail).font(.system(size: 11)).foregroundStyle(theme.tertiaryText).truncationMode(.middle)
                     }
-                    Spacer(minLength: 0)
+                    Spacer(minLength: 4)
+                    Text("\(count)")
+                        .font(.system(size: 11, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(theme.tertiaryText)
                 }
-                // Inside the button: the whole row that lights up can be clicked.
+                .lineLimit(1)
                 .padding(.leading, 10)
-                .padding(.trailing, trailing == nil ? 10 : 0)
-                .padding(.vertical, 7)
+                .frame(height: 36)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if let trailing { trailing.padding(.trailing, 10) }
+            .accessibilityLabel("\(name), \(count) \(count == 1 ? "chat" : "chats")")
+            .accessibilityValue(isOpen ? "Shown" : "Hidden")
+            Group {
+                if let newChat {
+                    CircleIconButton(systemImage: "plus", help: "New chat in \(name)", size: 24, action: newChat)
+                } else {
+                    Color.clear
+                }
+            }
+            .frame(width: 24, height: 24)
+            .padding(.trailing, 6)
         }
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-            .fill(hover.isHovering ? theme.accent.opacity(0.14) : (isCurrent ? theme.raised : .clear)))
+            .fill(hover.isHovering ? theme.accent.opacity(0.14) : .clear))
         .onHover { hover.isHovering = $0 }
     }
 }
 
-private struct SessionCountButton: View {
+/// Starts a chat in any other folder on the Mac.
+private struct NewFolderRow: View {
     @Environment(\.notchTheme) private var theme
-    let count: Int
     let action: () -> Void
+    @StateObject private var hover = HoverState()
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 3) {
-                Text("\(count)")
-                Image(systemName: "bubble.left").font(.system(size: 9))
-                Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold))
-            }
-            .font(.system(size: 11, weight: .medium))
-            .fixedSize()
-            .foregroundStyle(theme.secondaryText)
-            .padding(.horizontal, 8)
-            .frame(height: 24)
-            .background(Capsule().fill(theme.raised))
-            .contentShape(Capsule())
+            Label("New chat in another folder…", systemImage: "folder.badge.plus")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(theme.primaryText.opacity(0.85))
+                .frame(maxWidth: .infinity, minHeight: 32)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(hover.isHovering ? theme.accent.opacity(0.2) : Color.white.opacity(0.06)))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Sessions in this folder")
-        .accessibilityLabel(Text("\(count) sessions in this folder"))
+        .onHover { hover.isHovering = $0 }
+    }
+}
+
+private struct FolderActions: View {
+    let model: SideDockModel
+    let path: String
+
+    var body: some View {
+        Button("New Chat in “\(ChatList.folderName(path, home: NSHomeDirectory()))”") { model.newChat(in: path) }
+        Button("Show in Finder") {
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path, isDirectory: true)])
+        }
+    }
+}
+
+private extension SideDockModel {
+    func newChat(in folder: String) {
+        chat.setProjectFolder(URL(fileURLWithPath: folder, isDirectory: true))
+        openChat()
+    }
+}
+
+// MARK: - Rows
+
+private func shortPath(_ path: String) -> String {
+    ExecutableSearchPath.abbreviatingHome(path, home: NSHomeDirectory())
+}
+
+/// A line of a list: the title, where it is under it, and when at the right, so the times line up.
+private struct DockRow<Trailing: View>: View {
+    @Environment(\.notchTheme) private var theme
+    let title: String
+    let place: String?
+    let time: String
+    var isDraft = false
+    var isCurrent = false
+    let action: () -> Void
+    @ViewBuilder let trailing: () -> Trailing
+    @StateObject private var hover = HoverState()
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 13, weight: isCurrent ? .semibold : .medium))
+                        .foregroundStyle(theme.primaryText)
+                    if isDraft || place != nil {
+                        HStack(spacing: 4) {
+                            if isDraft { Text("Unsent draft").foregroundStyle(theme.accent) }
+                            if let place {
+                                Image(systemName: "folder").font(.system(size: 9))
+                                Text(place).truncationMode(.middle)
+                            }
+                        }
+                        .font(.system(size: 11))
+                        .foregroundStyle(theme.tertiaryText)
+                    }
+                }
+                .lineLimit(1)
+                Spacer(minLength: 0)
+                trailing()
+                Text(time)
+                    .font(.system(size: 11))
+                    .monospacedDigit()
+                    .foregroundStyle(theme.tertiaryText)
+                    .fixedSize()
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            // The chat on screen in the notch.
+            .overlay(alignment: .leading) {
+                if isCurrent { Capsule().fill(theme.accent).frame(width: 3).padding(.vertical, 9) }
+            }
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(hover.isHovering ? theme.accent.opacity(0.14) : (isCurrent ? theme.raised : .clear)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover.isHovering = $0 }
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
+    }
+}
+
+/// What an unfolded row holds, set in under it along a line.
+private struct Nested<Content: View>: View {
+    @Environment(\.notchTheme) private var theme
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) { content() }
+            .padding(.leading, 8)
+            .overlay(alignment: .leading) { Rectangle().fill(theme.hairline).frame(width: 1) }
+            .padding(.leading, 14)
+    }
+}
+
+private struct Chevron: View {
+    let isOpen: Bool
+
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(size: 8, weight: .bold))
+            .rotationEffect(.degrees(isOpen ? 90 : 0))
     }
 }
 

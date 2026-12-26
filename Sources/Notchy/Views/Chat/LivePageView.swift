@@ -36,7 +36,7 @@ struct LiveSessionPage: View {
 
     private var backRow: some View {
         Button {
-            model.show(.history(folder: nil))
+            model.show(.chats)
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "chevron.left")

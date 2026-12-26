@@ -162,12 +162,13 @@ struct CircleIconButton: View {
     let systemImage: String
     let help: String
     var isSelected = false
+    var size: CGFloat = 28
     let action: () -> Void
     @StateObject private var hover = HoverState()
 
     var body: some View {
         Button(action: action) {
-            CircleIconLabel(systemImage: systemImage, hovering: hover.isHovering, selected: isSelected)
+            CircleIconLabel(systemImage: systemImage, size: size, hovering: hover.isHovering, selected: isSelected)
         }
         .buttonStyle(.plain)
         .onHover { hover.isHovering = $0 }

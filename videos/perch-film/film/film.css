@@ -1,0 +1,77 @@
+@font-face { font-family: "League Gothic"; src: url("../assets/fonts/league-gothic-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Fraunces"; font-style: italic; font-weight: 900; src: url("../assets/fonts/fraunces-latin-900-italic.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 500; src: url("../assets/fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2"); }
+:root { --paper: #f8f0dd; --ink: #17130f; --red: #f0421c; --yel: #f7b915; --blue: #9cc7d8; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #f8f0dd; }
+#root { position: relative; width: 100%; height: 100%; overflow: hidden; color: var(--ink); font-family: "League Gothic", sans-serif; }
+.full { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+.scene { position: absolute; inset: 0; overflow: hidden; }
+.cam { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 50% 50%; }
+.line { position: absolute; white-space: nowrap; line-height: .8; letter-spacing: -.012em; }
+.line .m { display: inline-block; overflow: hidden; vertical-align: top; padding: .06em .015em .05em; margin: -.06em -.015em -.05em; }
+.line .c { display: inline-block; transform-origin: 50% 100%; will-change: transform; }
+.cut, .grp { position: absolute; }
+.cut i { display: block; filter: drop-shadow(7px 10px 0 rgba(23,19,15,.26)); }
+.cut img, .cut svg { display: block; width: 100%; height: auto; overflow: visible; }
+.mono { font-family: "IBM Plex Mono", monospace; font-weight: 500; }
+#paper { background: url("../assets/cut/paper.jpg"); mix-blend-mode: multiply; z-index: 90; }
+#grain { z-index: 91; mix-blend-mode: soft-light; opacity: .85; }
+#sheet { z-index: 15; }
+#s1 { z-index: 10; } #s2 { z-index: 20; } #s3 { z-index: 25; } #s4 { z-index: 26; } #s5 { z-index: 27; } #s6 { z-index: 28; } #s7 { z-index: 29; } #s8 { z-index: 12; } #s9 { z-index: 30; } #s10 { z-index: 80; }
+#dock { position: absolute; z-index: 40; left: 1361px; top: 30px; width: 561px; height: 1020px; } #dock video { position: absolute; left: 0; top: 0; width: 561px; height: 1020px; }
+
+/* 1: the desk */
+#desk { position: absolute; left: 0; top: 0; width: 2880px; height: 1620px; transform-origin: 0 0; }
+.win { position: absolute; } .win i { display: block; filter: drop-shadow(9px 13px 0 rgba(23,19,15,.28)); }
+.sheetp { position: relative; background: #f6efe0; clip-path: polygon(.4% 1%, 30% 0, 99.4% .8%, 100% 47%, 99.2% 99.4%, 61% 100%, .8% 99%, 0 52%); padding: 12px; }
+.pane { position: relative; width: 100%; height: 100%; overflow: hidden; } .pane .top { position: absolute; left: 0; right: 0; top: 0; height: 46px; background: var(--ink); }
+.pane .top b { position: absolute; top: 15px; width: 16px; height: 16px; border-radius: 50%; background: #f6efe0; }
+.pane .ln { position: absolute; height: 15px; } .pane .cmd { position: absolute; left: 30px; font-family: "IBM Plex Mono", monospace; white-space: nowrap; line-height: 1; }
+.word { position: absolute; background: var(--red); color: var(--paper); padding: 16px 26px 10px; line-height: .86; white-space: nowrap; font-size: 150px; box-shadow: 8px 11px 0 rgba(23,19,15,.26); transform-origin: 0 100%; }
+#note { position: absolute; inset: 0; } .strip { position: absolute; left: 330px; top: 268px; background: var(--ink); color: var(--paper); padding: 22px 38px 12px; font-size: 196px; line-height: .84; letter-spacing: .005em; white-space: nowrap; box-shadow: 9px 13px 0 rgba(23,19,15,.26); }
+#ransom b { position: absolute; display: flex; align-items: center; justify-content: center; font-weight: 400; font-size: 268px; line-height: 1; padding-top: 14px; box-shadow: 9px 13px 0 rgba(23,19,15,.28); }
+
+/* 2: the man */
+#man { left: 474px; top: 480px; width: 972px; height: 700px; } #man-body { left: 0; top: 0; width: 972px; } #man-head { left: 391px; top: -319px; width: 483px; transform-origin: 44% 92%; } #moon { left: 368px; top: -300px; width: 480px; }
+.ask-l, .ask-r { color: var(--paper); top: 96px; font-size: 400px; } .ask-l { left: 60px; } .ask-r { right: 60px; } .ask-l2, .ask-r2 { color: var(--paper); top: 96px; font-size: 400px; } .ask-l2 { left: 60px; } .ask-r2 { right: 60px; }
+
+/* 3: thirty hours */
+#thirty { position: absolute; inset: 0; z-index: 2; color: var(--paper); }
+.three { left: 80px; top: 76px; font-size: 720px; } #moon0 { left: 356px; top: 80px; width: 510px; }
+.hours { left: 912px; top: 84px; font-size: 372px; } .waited { left: 920px; top: 440px; font-size: 141px; }
+#bars { position: absolute; inset: 0; } #bars b { position: absolute; bottom: -10px; width: 11px; background: var(--paper); transform-origin: 50% 100%; } #bars b.p { background: var(--red); }
+#tally { position: absolute; z-index: 2; left: 1588px; top: 86px; font-size: 32px; line-height: 1.42; color: var(--paper); }
+
+/* the notch, always */
+#wires { z-index: 58; } #wl, #wr { fill: none; stroke: var(--ink); stroke-width: 7; }
+#app { position: absolute; z-index: 60; left: 960px; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+#notch-svg { position: absolute; left: -960px; top: 0; width: 1920px; height: 1080px; overflow: visible; } #notch { fill: #000; }
+.app { position: absolute; left: -768px; top: 0; width: 1536px; height: 1734px; max-width: none; }
+#flock { position: absolute; inset: 0; z-index: 62; } #flock img { transform-origin: 50% 50%; }
+.tag-paper { position: absolute; padding: 10px 22px 7px; background: #f6efe0; color: var(--ink); font-size: 60px; line-height: 1; letter-spacing: .01em; white-space: nowrap; box-shadow: 5px 7px 0 rgba(23,19,15,.24); transform-origin: 50% -30px; }
+#pointer { z-index: 70; left: 0; top: 0; width: 150px; } #stamp { z-index: 66; left: 700px; top: 330px; width: 700px; }
+#stamp rect { fill: #f6efe0; stroke: var(--red); stroke-width: 15; } #stamp text { font: 208px "League Gothic"; fill: var(--red); text-anchor: middle; letter-spacing: .01em; }
+
+.live1 { left: 90px; top: 372px; font-size: 300px; } .live2 { left: 90px; top: 640px; font-size: 440px; color: var(--red); }
+.huge { left: 80px; top: 312px; font-size: 740px; } #t-ask { color: var(--paper); top: 478px; }
+.back1 { left: 80px; top: 272px; font-size: 520px; } .back2 { left: 566px; top: 660px; font-size: 520px; color: var(--red); }
+.ev1 { left: 80px; top: 125px; font-size: 380px; } .ev2 { left: 80px; top: 398px; font-size: 380px; } .ev3 { left: 80px; top: 745px; font-size: 380px; color: var(--red); }
+.el1 { left: 900px; top: 420px; font-size: 270px; } .el2 { left: 900px; top: 650px; font-size: 270px; color: var(--red); } .cont { left: 80px; top: 700px; font-size: 300px; color: var(--red); }
+.ch1 { left: 80px; top: 806px; font-size: 300px; }
+#boss { left: 1170px; top: 1006px; width: 972px; height: 700px; transform-origin: 0 0; }
+
+/* 8: the call */
+#rows .line { font-size: 340px; color: #c92f0e; left: -300px; } #rows .line:nth-child(even) { color: var(--ink); }
+.side { color: var(--paper); font-size: 420px; } #even { left: 50px; top: 150px; } #even2 { left: 50px; top: 480px; } #call { right: 50px; top: 600px; }
+#phone { left: 652px; top: -170px; width: 662px; height: 1407px; transform-origin: 38% 70%; } #dial { position: absolute; left: 236px; top: 1013px; width: 308px; height: 295px; transform-origin: 50% 50%; }
+#wire { fill: none; stroke: var(--ink); stroke-width: 9; stroke-linejoin: round; stroke-linecap: round; } #wire-under { fill: none; stroke: rgba(23,19,15,.2); stroke-width: 9; }
+#agent { left: 70px; top: 398px; width: 640px; } #man2 { left: 1030px; top: 440px; width: 972px; height: 700px; }
+.say { position: absolute; line-height: .88; letter-spacing: -.012em; } .say span { display: inline-block; transform-origin: 0 100%; }
+.a1 { left: 84px; top: 130px; font-size: 252px; width: 1300px; white-space: nowrap; } .a2 { left: 84px; top: 88px; font-size: 200px; width: 1300px; }
+.human { font-family: "Fraunces", serif; font-style: italic; font-weight: 900; font-size: 178px; line-height: .95; letter-spacing: -.04em; word-spacing: .14em; color: var(--paper); left: 745px; top: 88px; width: 1150px; }
+.a3 { left: 84px; top: 84px; font-size: 420px; width: 1500px; }
+
+.name .m { padding-bottom: .12em; margin-bottom: -.12em; } .name { left: 420px; top: 243px; font-size: 640px; letter-spacing: -.02em; line-height: .95; }
+#orb { position: absolute; width: 104px; height: 104px; border-radius: 50%; background: var(--red); left: 0; top: 0; }
+.tag { left: 432px; top: 934px; font-size: 118px; } .mac { position: absolute; right: 100px; top: 868px; font-size: 38px; }

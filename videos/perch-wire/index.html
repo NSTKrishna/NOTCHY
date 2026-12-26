@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1920, height=1080" />
+<title>The Wire</title>
+<script src="assets/vendor/gsap.min.js"></script>
+<script src="assets/vendor/MorphSVGPlugin.min.js"></script>
+<script src="assets/vendor/pixi.min.js"></script>
+<link rel="stylesheet" href="film/film.css" />
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-width="1920" data-height="1080" data-duration="43">
+  <canvas id="bg" class="full" width="1920" height="1080"></canvas>
+
+  <div id="s1" class="scene" data-start="0" data-duration="4.4"><div class="cam">
+    <div class="line l1 big" data-split>YOUR AGENT</div>
+    <div class="line l2 big" data-split>HAS A</div>
+    <div class="line l3 big" data-split>QUESTION</div>
+    <svg class="full" viewBox="0 0 1920 1080"><path id="q-shadow" /><path id="q-hook" /><circle id="q-dot" cx="1455" cy="905" r="88" /></svg>
+    <div class="cut" id="ask" style="left:1500px;top:560px;width:430px"><i><img src="assets/cut/bird-ask.png" alt="" /></i></div>
+  </div></div>
+
+  <div id="s2" class="scene" data-start="3.7" data-duration="6.4"><div class="cam">
+    <div class="line you" data-split>YOU’RE</div>
+    <div class="where w1"><div class="line" data-split>OUT TO</div><div class="line" data-split>LUNCH.</div></div>
+    <div class="where w2"><div class="line" data-split>IN A</div><div class="line" data-split>MEETING.</div></div>
+    <div class="where w3"><div class="line" data-split>FAST</div><div class="line" data-split>ASLEEP.</div></div>
+    <div id="man" class="grp" style="left:880px;top:372px">
+      <div class="cut" id="man-head" style="left:391px;top:-319px;width:483px"><i><img src="assets/cut/man-head.png" alt="" /></i></div>
+      <div class="cut" id="cup" style="left:330px;top:-250px;width:560px"><i>
+        <svg viewBox="0 0 560 420"><use href="#cup-shape" class="edge" /><g id="cup-shape">
+          <path d="M60,96 L418,84 L432,120 L408,250 L352,330 L286,352 L196,350 L128,322 L78,240 Z" fill="#f6efe0" />
+          <path d="M420,128 L478,118 L522,146 L528,196 L494,244 L430,262 L396,258 L404,226 L440,222 L476,204 L488,176 L476,154 L446,150 L416,160 Z" fill="#f6efe0" />
+          <path d="M10,342 L540,336 L500,384 L402,408 L160,410 L62,390 Z" fill="#f0421c" /></g>
+          <path d="M60,96 L418,84 L408,112 L300,128 L150,128 L74,116 Z" fill="#17130f" />
+          <path d="M300,140 L426,122 L404,250 L350,328 L286,350 L250,350 Z" fill="url(#dots)" /></svg>
+        <svg class="steam" viewBox="0 0 560 220"><path d="M170,210 C120,150 230,130 180,60 S210,-10 190,-40" /><path d="M260,210 C210,150 320,130 270,60 S300,-10 280,-40" /><path d="M350,210 C300,150 410,130 360,60 S390,-10 370,-40" /></svg></i></div>
+      <div class="cut" id="clock" style="left:352px;top:-285px;width:500px"><i>
+        <svg viewBox="0 0 500 500"><circle cx="250" cy="250" r="244" fill="#f6efe0" /><circle cx="250" cy="250" r="226" fill="#17130f" /><circle cx="250" cy="250" r="196" fill="#f6efe0" /><path d="M250,54 A196,196 0 0 1 250,446 Z" fill="url(#dots)" opacity=".55" />
+          <g id="ticks"></g><path id="hand-h" d="M238,262 L240,140 L250,122 L260,140 L262,262 Z" fill="#17130f" /><path id="hand-m" d="M242,280 L244,90 L250,72 L256,90 L258,280 Z" fill="#f0421c" /><circle cx="250" cy="250" r="17" fill="#17130f" /></svg></i></div>
+      <div class="cut" id="moon" style="left:368px;top:-300px;width:480px"><i><img src="assets/cut/moon.png" alt="" /></i></div>
+      <div class="cut" id="man-body" style="left:0;top:0;width:972px"><i><img src="assets/cut/man-body.png" alt="" /></i></div>
+    </div>
+  </div></div>
+
+  <div id="s3" class="scene" data-start="10" data-duration="11"><div class="cam">
+    <div id="sky-type"><div class="line t1" data-split>SO NOW</div><div class="line t2" data-split>THEY CALL.</div></div>
+    <div id="thirty"><div class="line three">3</div><div class="cut" id="moon0"><i><img src="assets/cut/moon.png" alt="" /></i></div><div class="line hours" data-split>HOURS</div>
+      <div class="line waited" data-split>WAITING FOR A REPLY</div></div>
+    <div id="bars"></div>
+    <div id="tally" class="mono"><b id="tally-n">0</b> waits<br /><b id="tally-h">0.0</b> hours<br />11 days of<br />building Perch</div>
+    <svg id="poles" viewBox="0 0 3840 1080"></svg>
+    <div id="flock"></div>
+  </div></div>
+
+  <div id="s5" class="scene" data-start="21" data-duration="4.4"><div class="cam">
+    <div id="rows" data-layout-ignore aria-hidden="true"></div>
+    <div class="line side" id="perch-word" data-split>PERCH</div><div class="line side" id="calls-word" data-split>CALLS</div>
+    <div class="grp" id="phone"><div class="cut" id="phone-pic" style="left:0;top:0;width:662px"><i><img src="assets/cut/phone.png" alt="" /></i></div>
+      <img id="dial" src="assets/cut/dial.png" alt="" /></div>
+  </div></div>
+
+  <canvas id="sheet" class="full" width="1920" height="1080"></canvas>
+
+  <div id="s6" class="scene" data-start="24.7" data-duration="8.5"><div class="cam">
+    <svg class="full" viewBox="0 0 1920 1080"><path id="wire-under" /><path id="wire" /></svg>
+    <div class="cut" id="agent" style="left:70px;top:398px;width:640px"><i><img src="assets/cut/bird-1.png" alt="" /></i></div>
+    <div class="grp" id="man2" style="left:1030px;top:440px">
+      <div class="cut" style="left:391px;top:-319px;width:483px" id="man2-head"><i><img src="assets/cut/man-head.png" alt="" /></i></div>
+      <div class="cut" style="left:0;top:0;width:972px"><i><img src="assets/cut/man-body.png" alt="" /></i></div>
+    </div>
+    <div class="say a1"><span data-w="0">QUICK</span> <span data-w="1">QUESTION.</span></div>
+    <div class="say a2"><span data-w="0">WHERE</span> <span data-w="1">SHOULD</span> <span data-w="2">THE</span> <span data-w="3">NOTES</span> <span data-w="4">BE</span> <span data-w="5">STORED?</span></div>
+    <div class="say human"><span data-w="0">a</span> <span data-w="1">JSON</span> <span data-w="2">file</span> <span data-w="3">in</span> <span data-w="4">the</span> <span data-w="5">project.</span></div>
+    <div class="say a3"><span data-w="0">GOT</span> <span data-w="1">IT.</span></div>
+  </div></div>
+
+  <div id="s7" class="scene" data-start="32.6" data-duration="5.4"><div class="cam">
+    <div id="zoom"><div id="bars2"></div><div id="sliver"></div></div>
+    <svg id="point" class="full" viewBox="0 0 1920 1080"><path pathLength="1" d="M1640,700C1760,730 1800,860 1787,1030" /><path pathLength="1" d="M1742,978L1786,1034L1838,984" /></svg>
+    <div class="line that" data-split>THAT CALL?</div>
+    <div id="block"><div class="line secs" data-split>85 SECONDS.</div></div>
+    <div class="cut" id="reply"><i><img src="assets/cut/reply.png" alt="" /><svg id="stamp" viewBox="0 0 560 230"><rect x="12" y="12" width="536" height="206" rx="10" /><text x="280" y="183">DONE.</text></svg></i></div>
+    <div class="cut" id="ask2" style="left:1420px;top:120px;width:380px"><i><img src="assets/cut/bird-ask.png" alt="" /></i></div>
+  </div></div>
+
+  <div id="s8" class="scene" data-start="37.4" data-duration="5.6"><div class="cam">
+    <svg class="full" viewBox="0 0 1920 1080"><path id="wl" /><path id="wr" /><path id="notch" /></svg>
+    <div id="flock2"></div>
+    <div class="line name" data-split>perch</div>
+    <div id="orb"></div>
+    <div class="line tag" data-split>TALK TO YOUR AGENTS.</div>
+    <div class="mono mac">for macOS</div>
+  </div></div>
+
+  <svg width="0" height="0" style="position:absolute"><defs><filter id="whip" x="-10%" y="0" width="120%" height="100%"><feGaussianBlur stdDeviation="0 0" /></filter><pattern id="dots" width="11" height="11" patternUnits="userSpaceOnUse" patternTransform="rotate(32)"><circle cx="5.5" cy="5.5" r="3.4" fill="#17130f" /></pattern></defs></svg>
+  <div id="paper" class="full" data-layout-ignore></div>
+  <div id="grain" class="full" data-layout-ignore></div>
+
+  <audio id="a-music" data-start="0" data-duration="43" data-track-index="20" data-volume="1" src="assets/audio/music.wav"></audio>
+  <audio id="a-sfx" data-start="0" data-duration="43" data-track-index="21" data-volume="1" src="assets/audio/sfx.wav"></audio>
+  <audio id="a-voice" data-start="0" data-duration="43" data-track-index="22" data-volume="1" src="assets/audio/voice.wav"></audio>
+</div>
+<script src="film/data.js"></script>
+<script src="film/print.js"></script>
+<script src="film/film.js"></script>
+</body>
+</html>

@@ -1,11 +1,13 @@
 import SwiftUI
+import NotchyCore
 
-/// The side dock's outline at a given size: flush with the right edge of whatever space it's given,
+/// The side dock's outline at a given size: flush with one edge of whatever space it's given,
 /// vertically centred. Like the notch turned on its side: it flares where it meets the screen's
 /// edge and has round corners facing in. Size and corners animate together, so opening changes this
 /// one path and nothing else.
 struct SideDockSilhouette: Shape {
     var size: CGSize
+    var side: SideDockGeometry.Side
     /// The round corners facing into the screen.
     var corner: CGFloat
     /// The curves out to the screen's edge, above and below the dock's own height.
@@ -45,6 +47,7 @@ struct SideDockSilhouette: Shape {
         path.addLine(to: CGPoint(x: right - flare, y: bottom))
         path.addQuadCurve(to: CGPoint(x: right, y: bottom + flare), control: CGPoint(x: right, y: bottom))
         if !isOpenAtEdge { path.closeSubpath() }
-        return path
+        // Drawn for the right edge; the left one is its mirror image.
+        return side == .right ? path : path.applying(CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: rect.minX + rect.maxX, ty: 0))
     }
 }

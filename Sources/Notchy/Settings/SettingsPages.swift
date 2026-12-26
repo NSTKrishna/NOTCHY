@@ -34,6 +34,9 @@ struct SimpleSettings: View {
                 SettingsToggle(title: "Approve automatically", subtitle: "Agents work without asking you first",
                                isOn: $settings.autoApprove)
                 SettingsToggle(title: "Open on hover", isOn: $settings.expandOnHover)
+                SettingsRow(title: "Side dock") {
+                    SettingsMenu(options: SideDockGeometry.Side.allCases, selection: $settings.dockSide) { $0.title }
+                }
                 SettingsToggle(title: "Open at login", subtitle: settings.launchAtLoginError, isOn: $settings.launchAtLogin)
             }
 

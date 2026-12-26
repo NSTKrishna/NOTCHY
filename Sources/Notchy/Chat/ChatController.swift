@@ -1054,10 +1054,7 @@ final class ChatController {
         panel.message = "Attach files for \(agent?.definition.name ?? "the agent") to look at"
         panel.prompt = "Attach"
         panel.directoryURL = projectFolder
-        isShowingPicker = true
-        defer { isShowingPicker = false }
-        NSApp.activate()
-        if panel.runModal() == .OK { attach(panel.urls) }
+        if runPicker(panel) { attach(panel.urls) }
     }
 
     /// Returns whether a folder was chosen.
@@ -1070,12 +1067,21 @@ final class ChatController {
         panel.prompt = "Use Folder"
         panel.message = "Choose the project \(agent?.definition.name ?? "the agent") should work in"
         panel.directoryURL = projectFolder
+        guard runPicker(panel), let url = panel.url else { return false }
+        setProjectFolder(url)
+        return true
+    }
+
+    /// Shows a file or folder picker over the notch, which stays open under it. Returns whether something was chosen.
+    private func runPicker(_ panel: NSOpenPanel) -> Bool {
         isShowingPicker = true
         defer { isShowingPicker = false }
         NSApp.activate()
-        guard panel.runModal() == .OK, let url = panel.url else { return false }
-        setProjectFolder(url)
-        return true
+        // `runModal` puts the picker at its own level, under the notch, so it's raised once that has run.
+        RunLoop.main.perform(inModes: [.modalPanel]) {
+            MainActor.assumeIsolated { panel.level = .overNotch }
+        }
+        return panel.runModal() == .OK
     }
 
     func setProjectFolder(_ url: URL) {

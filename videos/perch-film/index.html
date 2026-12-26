@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1920, height=1080" />
+<title>Perch: they live in the notch</title>
+<script src="assets/vendor/gsap.min.js"></script>
+<script src="assets/vendor/pixi.min.js"></script>
+<link rel="stylesheet" href="film/film.css" />
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-width="1920" data-height="1080" data-duration="58.5">
+  <canvas id="bg" class="full" width="1920" height="1080"></canvas>
+
+  <div id="s1" class="scene" data-start="0" data-duration="5.2">
+    <div id="desk" data-layout-ignore></div>
+    <div id="note"><div class="strip"><span>YOUR AGENTS ARE</span></div><div id="ransom" data-layout-ignore></div></div>
+  </div>
+
+  <canvas id="sheet" class="full" width="1920" height="1080"></canvas>
+
+  <div id="s2" class="scene" data-start="4.4" data-duration="5.2"><div class="cam">
+    <div class="line ask-l" id="w-done" data-split>DONE?</div><div class="line ask-r" id="w-stuck" data-split>STUCK?</div>
+    <div class="line ask-l2" id="w-wait" data-split>WAITING</div><div class="line ask-r2" id="w-you" data-split>FOR YOU?</div>
+    <div id="man" class="grp">
+      <div class="cut" id="man-head"><i><img src="assets/cut/man-head.png" alt="" /></i></div>
+      <div class="cut" id="moon"><i><img src="assets/cut/moon.png" alt="" /></i></div>
+      <div class="cut" id="man-body"><i><img src="assets/cut/man-body.png" alt="" /></i></div>
+    </div>
+  </div></div>
+
+  <div id="s3" class="scene" data-start="9.4" data-duration="5.2"><div class="cam">
+    <div id="thirty"><div class="line three">3</div><div class="cut" id="moon0"><i><img src="assets/cut/moon.png" alt="" /></i></div><div class="line hours" data-split>HOURS</div>
+      <div class="line waited" data-split>WAITING FOR A REPLY</div></div>
+    <div id="bars"></div>
+    <div id="tally" class="mono"><b id="tally-n">0</b> waits<br /><b id="tally-h">0.0</b> hours<br />11 days of<br />building Perch</div>
+  </div></div>
+
+  <div id="s4" class="scene" data-start="14" data-duration="6.4"><div class="cam">
+    <div class="line live1" data-split>NOW THEY LIVE</div><div class="line live2" data-split>IN THE NOTCH.</div>
+  </div></div>
+
+  <div id="s5" class="scene" data-start="19.4" data-duration="11.6"><div class="cam">
+    <div class="line huge" id="t-hover" data-split>HOVER.</div>
+    <div class="line huge" id="t-ask" data-split>ASK.</div>
+    <div class="line back1" data-split>GET BACK</div><div class="line back2" data-split>TO WORK.</div>
+  </div></div>
+
+  <div id="s6" class="scene" data-start="30.4" data-duration="7"><div class="cam">
+    <div class="line ev1" data-split>EVERY</div><div class="line ev2" data-split>SESSION.</div><div class="line ev3" data-split>ONE PLACE.</div>
+    <div class="line el1" data-split>STARTED</div><div class="line el2" data-split>SOMEWHERE ELSE?</div>
+    <div id="editor-spot"></div>
+    <div class="line cont" data-split>CONTINUE HERE.</div>
+  </div></div>
+  <div id="dock"><video id="v-dock" class="clip" data-start="30.75" data-duration="2.3" data-media-start="0.02" data-playback-rate="0.8" data-track-index="8" src="assets/app/dock-multi-a.webm" muted playsinline></video></div>
+
+  <div id="s7" class="scene" data-start="37" data-duration="6.4"><div class="cam">
+    <div class="line ch1" data-split>YOU STAY IN CHARGE.</div>
+    <div id="boss" class="grp">
+      <div class="cut" style="left:391px;top:-319px;width:483px" id="boss-head"><i><img src="assets/cut/man-head.png" alt="" /></i></div>
+      <div class="cut" style="left:0;top:0;width:972px;clip-path:inset(0 0 0 400px)"><i><img src="assets/cut/man-body.png" alt="" /></i></div>
+    </div>
+  </div></div>
+
+  <div id="s8" class="scene" data-start="43" data-duration="3.4"><div class="cam">
+    <div id="rows" data-layout-ignore aria-hidden="true"></div>
+    <div class="line side" id="even" data-split>YOU CAN</div><div class="line side" id="even2" data-split>EVEN</div><div class="line side" id="call" data-split>CALL IT.</div>
+    <div class="grp" id="phone"><div class="cut" id="phone-pic" style="left:0;top:0;width:662px"><i><img src="assets/cut/phone.png" alt="" /></i></div>
+      <img id="dial" src="assets/cut/dial.png" alt="" /></div>
+  </div></div>
+
+  <div id="s9" class="scene" data-start="45.6" data-duration="7.4"><div class="cam">
+    <svg class="full" viewBox="0 0 1920 1080"><path id="wire-under" /><path id="wire" /></svg>
+    <div class="cut" id="agent"><i><img src="assets/cut/bird-1.png" alt="" /></i></div>
+    <div class="grp" id="man2">
+      <div class="cut" style="left:391px;top:-319px;width:483px" id="man2-head"><i><img src="assets/cut/man-head.png" alt="" /></i></div>
+      <div class="cut" style="left:0;top:0;width:972px"><i><img src="assets/cut/man-body.png" alt="" /></i></div>
+    </div>
+    <div class="say a1"><span>QUICK</span> <span>QUESTION.</span></div>
+    <div class="say a2"><span>WHERE</span> <span>SHOULD</span> <span>THE</span> <span>NOTES</span> <span>BE</span> <span>STORED?</span></div>
+    <div class="say human"><span>a</span> <span>JSON</span> <span>file</span> <span>in</span> <span>the</span> <span>project.</span></div>
+    <div class="say a3"><span>GOT</span> <span>IT.</span></div>
+  </div></div>
+
+  <div id="s10" class="scene" data-start="52.4" data-duration="6.1"><div class="cam">
+    <div class="line name" data-split>perch</div>
+    <div id="orb"></div>
+    <div class="line tag" data-split>YOUR AI AGENTS LIVE IN THE NOTCH.</div>
+    <div class="mono mac">for macOS</div>
+  </div></div>
+
+  <!-- From 14 s on this layer is always there: the notch, its wires, whoever sits on them. -->
+  <svg id="wires" data-layout-allow-overflow class="full" viewBox="0 0 1920 1080"><path id="wl" /><path id="wr" /></svg>
+  <div id="app"><svg id="notch-svg" viewBox="-960 0 1920 1080"><path id="notch" /></svg>
+    <video id="v-type1" class="clip app" data-start="20.3" data-duration="1.2" data-media-start="0" data-playback-rate="0.6667" data-track-index="1" src="assets/app/notch-chat-type.webm" muted playsinline></video>
+    <video id="v-type2" class="clip app" data-start="21.5" data-duration="2.8" data-media-start="0.8" data-playback-rate="1.5" data-track-index="2" src="assets/app/notch-chat-type.webm" muted playsinline></video>
+    <video id="v-steps" class="clip app" data-start="24.3" data-duration="2.2" data-media-start="0" data-track-index="1" src="assets/app/notch-chat-steps.webm" muted playsinline></video>
+    <video id="v-shut" class="clip app" data-start="26.75" data-duration="1.75" data-media-start="0.15" data-track-index="2" src="assets/app/notch-chat-retract.webm" muted playsinline></video>
+    <video id="v-done" class="clip app" data-start="28.5" data-duration="2" data-media-start="0.65" data-track-index="1" src="assets/app/notch-done.webm" muted playsinline></video>
+    <video id="v-out" class="clip app" data-start="33.4" data-duration="1.85" data-media-start="0" data-track-index="2" src="assets/app/notch-outside.webm" muted playsinline></video>
+    <video id="v-cont" class="clip app" data-start="35.25" data-duration="1.8" data-media-start="0" data-track-index="1" src="assets/app/notch-continue.webm" muted playsinline></video>
+    <video id="v-allow" class="clip app" data-start="37.35" data-duration="5.25" data-media-start="1.1" data-track-index="2" src="assets/app/notch-approval.webm" muted playsinline></video>
+  </div>
+  <div id="flock"></div>
+  <div class="cut" id="stamp"><i><svg viewBox="0 0 620 230"><rect x="12" y="12" width="596" height="206" rx="10" /><text x="310" y="183">ALLOWED</text></svg></i></div>
+  <div class="cut" id="pointer"><i><svg viewBox="0 0 200 290"><path d="M14,8 L14,232 L66,184 L104,276 L150,256 L112,168 L184,164 Z" fill="#f6efe0" stroke="#f6efe0" stroke-width="22" stroke-linejoin="round" /><path d="M14,8 L14,232 L66,184 L104,276 L150,256 L112,168 L184,164 Z" fill="#17130f" /><path d="M66,184 L104,276 L150,256 L112,168 Z" fill="url(#dotsw)" /></svg></i></div>
+
+  <svg width="0" height="0" style="position:absolute"><defs>
+    <pattern id="dots" width="11" height="11" patternUnits="userSpaceOnUse" patternTransform="rotate(32)"><circle cx="5.5" cy="5.5" r="3.4" fill="#17130f" /></pattern>
+    <pattern id="dotsw" width="11" height="11" patternUnits="userSpaceOnUse" patternTransform="rotate(32)"><circle cx="5.5" cy="5.5" r="2.4" fill="#f6efe0" /></pattern>
+    <filter id="whip" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="0 0" /></filter></defs></svg>
+  <div id="paper" class="full" data-layout-ignore></div>
+  <div id="grain" class="full" data-layout-ignore></div>
+
+  <audio id="a-music" data-start="0" data-duration="58.5" data-track-index="20" data-volume="1" src="assets/audio/music.wav"></audio>
+  <audio id="a-sfx" data-start="0" data-duration="58.5" data-track-index="21" data-volume="1" src="assets/audio/sfx.wav"></audio>
+  <audio id="a-voice" data-start="0" data-duration="58.5" data-track-index="22" data-volume="1" src="assets/audio/voice.wav"></audio>
+</div>
+<script src="film/data.js"></script>
+<script src="film/print.js"></script>
+<script src="film/film.js"></script>
+</body>
+</html>

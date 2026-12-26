@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import NotchyCore
 
-/// Draws the side dock at the right of its (transparent) panel: closed, a small black tab with the
+/// Draws the side dock at the screen's edge in its (transparent) panel: closed, a small black tab with the
 /// pet of the agent in use; open, everything around the chat.
 struct SideDockRootView: View {
     let model: SideDockModel
@@ -15,11 +15,13 @@ struct SideDockRootView: View {
 
     var body: some View {
         let size = model.shapeSize
-        let silhouette = SideDockSilhouette(size: size, corner: radii.corner, flare: radii.flare)
+        let side = model.geometry.side
+        let edge: Alignment = side == .right ? .trailing : .leading
+        let silhouette = SideDockSilhouette(size: size, side: side, corner: radii.corner, flare: radii.flare)
         let open = model.geometry.openSize
         let theme = NotchTheme.resolve(agentID: model.chat.agent?.id, settings: model.settings)
 
-        ZStack(alignment: .trailing) {
+        ZStack(alignment: edge) {
             silhouette.fill(.black)
 
             // Built when it opens (its lists are lazy) and gone once closed, so nothing in it ticks
@@ -27,15 +29,17 @@ struct SideDockRootView: View {
             if model.isOpen {
                 SideDockContent(model: model, openSettings: openSettings)
                     .frame(width: open.width, height: open.height)
-                    .transition(.sideDockContent)
+                    .transition(.sideDockContent(from: side))
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge)
         .clipShape(silhouette)
         // Over the clipped dock rather than in it: the pet can be at work for hours, and a mask as big as
         // the open dock would be composited with every frame of it.
-        .overlay(alignment: .trailing) {
+        .overlay(alignment: edge) {
             SideDockTab(model: model)
+                // The pet sits nearer the screen's edge, with room before the tab's rounded side.
+                .padding(side == .right ? .leading : .trailing, 4)
                 .frame(width: model.closedSize.width, height: model.closedSize.height)
                 .opacity(model.isOpen ? 0 : 1)
                 .animation(NotchMotion.content(opening: !model.isOpen), value: model.isOpen)
@@ -52,8 +56,8 @@ struct SideDockRootView: View {
 
 private extension AnyTransition {
     /// The dock's content follows the outline in from the edge, and fades first as it closes.
-    @MainActor static var sideDockContent: AnyTransition {
-        let arrival: AnyTransition = NotchMotion.isReduced ? .opacity : .opacity.combined(with: .offset(x: 14))
+    @MainActor static func sideDockContent(from side: SideDockGeometry.Side) -> AnyTransition {
+        let arrival: AnyTransition = NotchMotion.isReduced ? .opacity : .opacity.combined(with: .offset(x: side == .right ? 14 : -14))
         return .asymmetric(insertion: arrival.animation(NotchMotion.content(opening: true)),
                            removal: .opacity.animation(NotchMotion.content(opening: false)))
     }
@@ -104,6 +108,8 @@ private struct SideDockContent: View {
     let openSettings: () -> Void
 
     private var chat: ChatController { model.chat }
+    /// Where a new chat works.
+    private var folderName: String { ChatList.folderName(chat.projectFolder.path, home: NSHomeDirectory()) }
 
     var body: some View {
         VStack(spacing: 10) {
@@ -116,6 +122,7 @@ private struct SideDockContent: View {
                         if case let .liveSession(id) = model.page {
                             LiveSessionPage(model: model, id: id)
                         } else {
+                            DockSearchField(model: model, agent: agent)
                             NotchPageView(model: model, agent: agent)
                         }
                     }
@@ -141,7 +148,10 @@ private struct SideDockContent: View {
                 Text("Perch").font(.system(size: 15, weight: .semibold, design: .serif))
             }
             Spacer(minLength: 4)
-            CircleIconButton(systemImage: "square.and.pencil", help: "New chat") {
+            let otherSide = model.geometry.side.other
+            CircleIconButton(systemImage: otherSide == .left ? "sidebar.left" : "sidebar.right",
+                             help: "Move to the \(otherSide.rawValue) side") { model.onSwitchSide?() }
+            CircleIconButton(systemImage: "square.and.pencil", help: "New chat in \(folderName)") {
                 chat.newConversation()
                 model.openChat()
             }
@@ -294,7 +304,7 @@ private struct SideDockTabs: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            tab("Chats", help: "Chats  ⌥A", isSelected: model.page != .folders) { model.show(.history(folder: nil)) }
+            tab("Chats", help: "Chats  ⌥A", isSelected: model.page != .folders) { model.show(.chats) }
             tab("Folders", help: "Folders  ⌥B", isSelected: model.page == .folders) { model.show(.folders) }
         }
         .padding(3)

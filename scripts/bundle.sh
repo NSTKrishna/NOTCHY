@@ -38,8 +38,8 @@ cat > $APP/Contents/Info.plist <<'PLIST'
   <key>CFBundleExecutable</key><string>Perch</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.2.0</string>
-  <key>CFBundleVersion</key><string>2</string>
+  <key>CFBundleShortVersionString</key><string>0.3.0</string>
+  <key>CFBundleVersion</key><string>3</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>LSUIElement</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>Perch listens only while its mic button or a call is on, to turn what you say into your message.</string>
@@ -60,7 +60,8 @@ done
 echo "Built $APP ($CONFIG)"
 
 if (( OPEN )); then
-  pkill -x Perch 2>/dev/null; pkill -x Notchy 2>/dev/null
+  pkill -x Perch 2>/dev/null || true
+  pkill -x Notchy 2>/dev/null || true
   # `open` on an app that is still quitting brings that one forward and starts nothing.
   for _ in {1..50}; do pgrep -x Perch >/dev/null || break; sleep 0.1; done
   open $APP
